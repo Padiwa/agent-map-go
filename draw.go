@@ -184,6 +184,29 @@ func header(list []Session) []seg {
 	return h
 }
 
+// Couleurs des agents, dans la palette de 256 : elles évitent celles des états.
+var agentColors = map[string]string{"claude": "38;5;173", "pi": "38;5;141", "opencode": "38;5;75"}
+
+// badge est l'étiquette de l'agent : pleine si la session est ouverte.
+func badge(s Session) seg {
+	agent := s.Agent
+	if agent == "" {
+		agent = "claude"
+	}
+	if s.Status == "closed" {
+		return sg(" "+agent+" ", agentColors[agent])
+	}
+	return sg(" "+agent+" ", agentColors[agent], inverse)
+}
+
+// nameStyle met en avant les sessions ouvertes et grise les autres.
+func nameStyle(l look) string {
+	if l.kind == closed {
+		return gray
+	}
+	return bold
+}
+
 // ---------- carte ----------
 
 // node est un bloc de lignes ; at est la ligne où arrive la branche.
@@ -247,27 +270,34 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	if !a.Last.IsZero() && l.kind != busy {
 		label += " · " + ago(a.Last)
 	}
-	agent := ""
+	head := []seg{sg(l.icon+" ", l.color)}
+	used := width(l.icon) + 1
 	if tag {
-		agent = "  " + s.Agent
+		b := badge(s)
+		head, used = append(head, b, sg(" ")), used+width(b.text)+1
 	}
 	// Un titre trop long est raccourci, pour garder l'état visible.
-	title := cut(s.title(), max(12, room-width(agent+label)-6))
-	name := sg(title, bold)
+	title := cut(s.title(), max(12, room-used-width(label)-4))
+	name := sg(title, nameStyle(l))
 	if selected {
 		name = sg(" "+title+" ", bold, inverse)
 	}
-	lines := []string{fit(room, sg(l.icon+" ", l.color), name, sg(agent, gray), sg("  "+label, l.color))}
+	lines := []string{fit(room, append(head, name, sg("  "+label, l.color))...)}
 	if compact {
 		return node{lines, []string{s.key()}, 0}
 	}
+	var promptStyle []string
+	doneColor := green
+	if l.kind == closed {
+		promptStyle, doneColor = []string{gray}, gray
+	}
 	if a.Prompt != "" {
-		lines = append(lines, fit(room, sg("  « "+cut(a.Prompt, min(70, room-6))+" »")))
+		lines = append(lines, fit(room, sg("  « "+cut(a.Prompt, min(70, room-6))+" »", promptStyle...)))
 	}
 	var detail []seg
 	if done, total := a.progress(); total > 0 {
 		full := (done*16 + total) / (2 * total) // arrondi sur 8 cases
-		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), green),
+		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), doneColor),
 			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", done, total)))
 	}
 	if a.Tool != "" && l.kind < idle {

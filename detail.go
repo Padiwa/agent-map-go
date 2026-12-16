@@ -82,7 +82,7 @@ func detail(s Session, cols int, spin string) []string {
 	if !a.Last.IsZero() && l.kind != busy {
 		state += " · " + ago(a.Last)
 	}
-	lines := []string{fit(cols, sg(" "+l.icon+" ", l.color), sg(s.title(), bold), sg("  "+state, l.color)), ""}
+	lines := []string{fit(cols, sg(" "+l.icon+" ", l.color), badge(s), sg(" "+s.title(), nameStyle(l)), sg("  "+state, l.color)), ""}
 	row := func(label, text string) {
 		for i, t := range wrap(text, cols-labelWidth-1) {
 			if i > 0 {

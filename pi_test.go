@@ -183,7 +183,7 @@ func TestSources(t *testing.T) {
 		t.Fatalf("load = %+v", s)
 	}
 	text := plain(draw(s.list, 120, false, "*", "").lines)
-	for _, want := range []string{" Agents ", "un  claude  a fini", "session p1  pi  travaille ?"} {
+	for _, want := range []string{" Agents ", " claude  un  a fini", " pi  session p1  travaille ?"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q absent de :\n%s", want, text)
 		}

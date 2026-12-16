@@ -17,6 +17,8 @@ Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code), [pi
                                    « Corrige les fautes du dernier article »
 ```
 
+Quand plusieurs agents sont présents, chaque session porte l'étiquette colorée du sien : `claude`, `pi` ou `opencode`. Les sessions fermées sont en gris.
+
 Les sessions sont regroupées par dépôt git, et les worktrees créés par Claude sont rattachés à leur projet. L'outil est en lecture seule : il ne modifie aucune session.
 
 ## Installation

@@ -125,6 +125,29 @@ func TestDrawOrder(t *testing.T) {
 	}
 }
 
+func TestAgentAndClosedStyles(t *testing.T) {
+	list := []Session{
+		{Name: "a", Agent: "claude", Status: "idle", Activity: Activity{Prompt: "un"}},
+		{Name: "b", Agent: "pi", Status: "idle"},
+		{Name: "c", Agent: "opencode", Status: "closed", Activity: Activity{Prompt: "deux", Tasks: []Task{{Status: "completed"}}}},
+	}
+	lines := draw(list, 120, false, "*", "").lines
+	text := strings.Join(lines, "\n")
+	for _, want := range []string{
+		paint(" claude ", agentColors["claude"], inverse) + " " + paint("a", bold),
+		paint(" pi ", agentColors["pi"], inverse) + " " + paint("b", bold),
+		paint(" opencode ", agentColors["opencode"]) + " " + paint("c", gray),
+		"  « un »", paint("  « deux »", gray), paint("████████", gray),
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q absent de :\n%s", want, text)
+		}
+	}
+	if text := plain(draw(list[:1], 120, false, "*", "").lines); strings.Contains(text, " claude ") {
+		t.Errorf("pas d'étiquette avec un seul agent :\n%s", text)
+	}
+}
+
 func TestLongTitleKeepsState(t *testing.T) {
 	list := []Session{{Name: strings.Repeat("titre ", 30), SessionID: "s1", Status: "waiting"}}
 	for _, selected := range []string{"", "s1"} {
