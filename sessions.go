@@ -51,7 +51,8 @@ func (s Session) title() string {
 	return "sans nom"
 }
 
-var errNoClaude = errors.New("commande « claude » introuvable dans ce terminal")
+// errNoClaude n'est montrée que si aucun autre agent n'est installé.
+var errNoClaude = errors.New("aucun agent trouvé : installe Claude Code, pi ou opencode")
 
 func listSessions(all bool) ([]Session, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

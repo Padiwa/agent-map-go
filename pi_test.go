@@ -197,6 +197,11 @@ func TestSources(t *testing.T) {
 	if s := src.load(false); s.err != nil || len(s.list) != 1 {
 		t.Errorf("sans claude : %+v", s)
 	}
+	src.pi.dir = filepath.Join(t.TempDir(), "absent")
+	src.pi.processes = func(string) ([]process, error) { return nil, nil }
+	if s := src.load(false); !errors.Is(s.err, errNoClaude) || len(s.list) != 0 {
+		t.Errorf("sans aucun agent : %+v", s)
+	}
 }
 
 func TestGitBranch(t *testing.T) {
