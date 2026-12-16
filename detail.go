@@ -97,6 +97,7 @@ func detail(s Session, cols int, spin string) []string {
 		}
 	}
 
+	row("Agent", strings.TrimSpace(agentName(s.Agent)+" "+a.Version))
 	row("Titre", a.Title)
 	row("Dossier", shortPath(s.Cwd))
 	row("Branche", a.Branch)
@@ -109,7 +110,7 @@ func detail(s Session, cols int, spin string) []string {
 	if s.PID > 0 {
 		pid = fmt.Sprintf("PID %d", s.PID)
 	}
-	row("Session", join(kinds[s.Kind], started, pid, prefixed("Claude Code ", a.Version)))
+	row("Session", join(kinds[s.Kind], started, pid))
 	row("ID", clean(s.key()))
 	gap()
 	row("Demande", a.Prompt)

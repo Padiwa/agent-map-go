@@ -111,7 +111,7 @@ func TestKeyboard(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	u := testUI()
 	u.open("repos")
-	u.update(snapshot{err: errors.New("panne")})
+	u.update(snapshot{list: u.list, err: errors.New("panne")})
 	if !u.opened || !strings.Contains(plain(u.screen(120, 40)), "⚠ panne") {
 		t.Error("une erreur doit garder la fiche et s'afficher")
 	}

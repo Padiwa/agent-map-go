@@ -26,10 +26,8 @@ type ui struct {
 }
 
 func (u *ui) update(s snapshot) {
-	if u.err = s.err; s.err != nil { // en cas d'erreur, on garde la dernière carte
-		return
-	}
-	u.list, u.loaded = s.list, true
+	u.list, u.err = s.list, s.err
+	u.loaded = u.loaded || s.err == nil || len(s.list) > 0
 	if _, ok := u.current(); !ok { // la session a disparu
 		u.selected, u.opened = "", false
 	}

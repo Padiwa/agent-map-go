@@ -128,6 +128,14 @@ var waitLabels = map[string]string{
 }
 
 func lookOf(s Session, spin string) look {
+	l := stateOf(s, spin)
+	if s.Estimated {
+		l.label += " ?"
+	}
+	return l
+}
+
+func stateOf(s Session, spin string) look {
 	switch {
 	case s.State == "failed":
 		return look{failed, "✗", red, "échec"}
@@ -139,6 +147,8 @@ func lookOf(s Session, spin string) look {
 		return look{waiting, "●", yellow, label}
 	case s.Status == "busy" || s.State == "working":
 		return look{busy, spin, cyan, "travaille"}
+	case s.Status == "new":
+		return look{idle, "○", gray, "ouverte, rien demandé pour l'instant"}
 	case s.State == "stopped":
 		return look{idle, "■", gray, "arrêtée"}
 	}
@@ -219,7 +229,7 @@ func branch(label string, labelWidth int, kids []node, color string, gap bool) n
 	return node{lines, owners, mid}
 }
 
-func leaf(s Session, l look, room int, compact, selected bool) node {
+func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	a := s.Activity
 	label := l.label
 	if !a.Last.IsZero() && l.kind != busy {
@@ -229,7 +239,11 @@ func leaf(s Session, l look, room int, compact, selected bool) node {
 	if selected {
 		name = sg(" "+s.title()+" ", bold, inverse)
 	}
-	lines := []string{fit(room, sg(l.icon+" ", l.color), name, sg("  "+label, l.color))}
+	agent := ""
+	if tag {
+		agent = "  " + s.Agent
+	}
+	lines := []string{fit(room, sg(l.icon+" ", l.color), name, sg(agent, gray), sg("  "+label, l.color))}
 	if compact {
 		return node{lines, []string{s.key()}, 0}
 	}
@@ -272,7 +286,12 @@ func draw(list []Session, cols int, compact bool, spin, selected string) drawing
 		}
 		groups[s.Project] = append(groups[s.Project], s)
 	}
-	const root = " Claude Code "
+	// Avec plusieurs agents, on précise lequel fait tourner chaque session.
+	tag := slices.ContainsFunc(list, func(s Session) bool { return s.Agent != list[0].Agent })
+	root := " Agents "
+	if len(list) > 0 && !tag {
+		root = " " + agentName(list[0].Agent) + " "
+	}
 	room := max(16, cols-width(root)-nameW-13)
 	var kids []node
 	for i, p := range order {
@@ -285,7 +304,7 @@ func draw(list []Session, cols int, compact bool, spin, selected string) drawing
 		})
 		var leaves []node
 		for _, s := range g {
-			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected))
+			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected, tag))
 		}
 		n := nameOf(p)
 		label := paint(" "+n+strings.Repeat(" ", nameW-width(n)+1), bold, inverse, color)

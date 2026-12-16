@@ -1,4 +1,4 @@
-// claude-map : carte mentale des sessions Claude Code, dans le terminal.
+// claude-map : carte mentale des sessions Claude Code et pi, dans le terminal.
 // Lecture seule : n'écrit rien et ne modifie aucune session.
 package main
 
@@ -18,35 +18,23 @@ const pollEvery = 3 * time.Second
 
 var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-type snapshot struct {
-	list []Session
-	err  error
-}
-
-func load(r *Reader, all bool) snapshot {
-	list, err := listSessions(all)
-	for i := range list {
-		list[i].Project = projectOf(list[i].Cwd)
-		list[i].Activity = r.Read(list[i].SessionID)
-	}
-	return snapshot{list, err}
-}
-
-const none = " Aucune session Claude Code ouverte sur cette machine."
+const none = " Aucune session ouverte sur cette machine."
 
 func main() {
 	once := flag.Bool("once", false, "affiche la carte une fois puis quitte")
 	all := flag.Bool("all", false, "inclut les sessions d'arrière-plan terminées")
 	flag.Parse()
 	enableANSI()
-	reader := &Reader{logs: map[string]*history{}}
+	src := newSources()
 	out := int(os.Stdout.Fd())
 
 	if *once || !term.IsTerminal(out) {
-		s := load(reader, *all)
+		s := src.load(*all)
 		if s.err != nil {
 			fmt.Fprintln(os.Stderr, s.err)
-			os.Exit(1)
+			if len(s.list) == 0 {
+				os.Exit(1)
+			}
 		}
 		cols, _, err := term.GetSize(out)
 		if err != nil {
@@ -59,10 +47,10 @@ func main() {
 		fmt.Println(fit(cols, header(s.list)...) + "\n\n" + strings.Join(lines, "\n"))
 		return
 	}
-	live(reader, *all, out)
+	live(src, *all, out)
 }
 
-func live(reader *Reader, all bool, out int) {
+func live(src *sources, all bool, out int) {
 	in := int(os.Stdin.Fd())
 	if old, err := term.MakeRaw(in); err == nil {
 		defer term.Restore(in, old)
@@ -90,7 +78,7 @@ func live(reader *Reader, all bool, out int) {
 	snaps := make(chan snapshot)
 	go func() {
 		for {
-			snaps <- load(reader, all)
+			snaps <- src.load(all)
 			time.Sleep(pollEvery)
 		}
 	}()

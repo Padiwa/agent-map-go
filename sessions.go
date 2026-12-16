@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,7 +15,7 @@ import (
 	"time"
 )
 
-// Session est une entrée de « claude agents --json ».
+// Session est une session d'agent. Les champs JSON sont ceux de « claude agents --json ».
 type Session struct {
 	ID         string `json:"id"`
 	SessionID  string `json:"sessionId"`
@@ -29,8 +28,10 @@ type Session struct {
 	Kind       string `json:"kind"`
 	PID        int    `json:"pid"`
 
-	Project  string   `json:"-"`
-	Activity Activity `json:"-"`
+	Agent     string   `json:"-"` // « claude », « pi »…
+	Estimated bool     `json:"-"` // état déduit des fichiers, pas fourni par l'agent
+	Project   string   `json:"-"`
+	Activity  Activity `json:"-"`
 }
 
 // key identifie une session d'un chargement à l'autre.
@@ -50,6 +51,8 @@ func (s Session) title() string {
 	return "sans nom"
 }
 
+var errNoClaude = errors.New("commande « claude » introuvable dans ce terminal")
+
 func listSessions(all bool) ([]Session, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -62,7 +65,7 @@ func listSessions(all bool) ([]Session, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if errors.Is(err, exec.ErrNotFound) {
-		return nil, errors.New("commande « claude » introuvable dans ce terminal")
+		return nil, errNoClaude
 	}
 	if err != nil {
 		msg := clean(stderr.String())
@@ -127,10 +130,8 @@ const (
 
 type history struct {
 	Activity
-	file string
-	pos  int64
-	rest []byte
-	seq  int // numéro de la dernière tâche créée
+	tail
+	seq int // numéro de la dernière tâche créée
 }
 
 // Reader garde la position de lecture pour ne relire que ce qui est nouveau.
@@ -157,8 +158,7 @@ func findLog(id string) string {
 }
 
 // snapshot copie les listes : l'affichage les lit pendant que la lecture continue.
-func (h *history) snapshot() Activity {
-	a := h.Activity
+func (a Activity) snapshot() Activity {
 	a.Tasks, a.Tools = slices.Clone(a.Tasks), slices.Clone(a.Tools)
 	return a
 }
@@ -178,29 +178,7 @@ func (r *Reader) Read(id string) Activity {
 	if h.file == "" {
 		return h.snapshot()
 	}
-	f, err := os.Open(h.file)
-	if err != nil {
-		return h.snapshot()
-	}
-	defer f.Close()
-	if _, err := f.Seek(h.pos, io.SeekStart); err != nil {
-		return h.snapshot()
-	}
-	buf := make([]byte, 1<<20)
-	for {
-		n, err := f.Read(buf)
-		h.pos += int64(n)
-		h.rest = append(h.rest, buf[:n]...)
-		if end := bytes.LastIndexByte(h.rest, '\n'); end >= 0 {
-			for _, line := range bytes.Split(h.rest[:end], []byte{'\n'}) {
-				h.add(line)
-			}
-			h.rest = append([]byte(nil), h.rest[end+1:]...)
-		}
-		if err != nil || n == 0 {
-			break
-		}
-	}
+	h.each(h.add)
 	return h.snapshot()
 }
 
@@ -357,11 +335,16 @@ func (h *history) tool(name string, in map[string]any) {
 			set(&h.Tasks[i].Status, status)
 		}
 	default:
-		h.Tool = toolLabel(name, str)
-		h.Tools = append(h.Tools, h.Tool)
-		if len(h.Tools) > maxTools {
-			h.Tools = slices.Delete(h.Tools, 0, len(h.Tools)-maxTools)
-		}
+		h.use(toolLabel(name, str))
+	}
+}
+
+// use note l'outil en cours et garde les derniers.
+func (a *Activity) use(label string) {
+	a.Tool = label
+	a.Tools = append(a.Tools, label)
+	if len(a.Tools) > maxTools {
+		a.Tools = slices.Delete(a.Tools, 0, len(a.Tools)-maxTools)
 	}
 }
 
@@ -375,6 +358,9 @@ func toolLabel(name string, str func(string) string) string {
 		if v := clean(str(k)); v != "" {
 			return name + " " + cut(v, 200)
 		}
+	}
+	if p := str("path"); p != "" {
+		return name + " " + clean(p[strings.LastIndexAny(p, `\/`)+1:])
 	}
 	return name
 }
