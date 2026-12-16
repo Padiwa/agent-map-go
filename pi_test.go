@@ -182,7 +182,7 @@ func TestSources(t *testing.T) {
 	if s.err != nil || len(s.list) != 2 || s.list[0].Agent != "claude" || s.list[1].Agent != "pi" {
 		t.Fatalf("load = %+v", s)
 	}
-	text := plain(draw(s.list, 120, false, "*", "").lines)
+	text := plain(draw(s.list, 120, false, "*", "", byState).lines)
 	for _, want := range []string{" Agents ", " claude  un  a fini", " pi  session p1  travaille ?"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q absent de :\n%s", want, text)

@@ -1,5 +1,5 @@
 // agent-map : carte mentale des sessions Claude Code, pi et opencode, dans le terminal.
-// Lecture seule : n'écrit rien et ne modifie aucune session.
+// La carte ne modifie aucune session : seules les touches o, n et x agissent sur les agents.
 package main
 
 import (
@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"runtime/debug"
 	"strconv"
@@ -27,7 +28,7 @@ func main() {
 	once := flag.Bool("once", false, "print the map once and exit")
 	all := flag.Bool("all", false, "include Claude Code's completed background sessions")
 	var keep time.Duration
-	flag.Func("recent", "add pi and opencode sessions closed less than this `duration` ago (30m, 12h, 7d...)", func(s string) (err error) {
+	flag.Func("recent", "add sessions closed less than this `duration` ago (30m, 12h, 7d...)", func(s string) (err error) {
 		keep, err = parseAge(s)
 		return err
 	})
@@ -55,7 +56,7 @@ func main() {
 		}
 		lines := []string{none}
 		if len(s.list) > 0 {
-			lines = draw(s.list, cols, false, "▶", "").lines
+			lines = draw(s.list, cols, false, "▶", "", byState).lines
 		}
 		fmt.Println(fit(cols, header(s.list)...) + "\n\n" + strings.Join(lines, "\n"))
 		return
@@ -94,18 +95,56 @@ func parseAge(s string) (time.Duration, error) {
 	return d, nil
 }
 
-func live(src *sources, all bool, out int) {
-	in := int(os.Stdin.Fd())
-	if old, err := term.MakeRaw(in); err == nil {
-		defer term.Restore(in, old)
-	}
-	// Écran secondaire, curseur masqué, clics et molette transmis au programme.
-	fmt.Print("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
-	defer fmt.Print("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
+// terminal passe de l'écran de la carte à l'écran normal, et inversement.
+type terminal struct {
+	in  int
+	old *term.State
+}
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	keys := make(chan []event)
+func (t *terminal) enter() {
+	if old, err := term.MakeRaw(t.in); err == nil {
+		t.old = old
+	}
+	// Écran secondaire, curseur masqué ; clics, molette et collage signalés au programme.
+	fmt.Print("\x1b[?1049h\x1b[?25l\x1b[?1l\x1b[?1000h\x1b[?1006h\x1b[?2004h")
+}
+
+func (t *terminal) leave() {
+	fmt.Print("\x1b[?2004l\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
+	if t.old != nil {
+		_ = term.Restore(t.in, t.old)
+		t.old = nil
+	}
+}
+
+// lend prête le terminal à une commande, puis reprend l'affichage.
+func (t *terminal) lend(c *command) error {
+	t.leave()
+	defer t.enter()
+	err := c.runHere()
+	if err != nil { // laisse le temps de lire ce que la commande a écrit
+		fmt.Printf("\n%s : %v\nAppuie sur Entrée pour revenir à la carte.", c.name, err)
+		b := make([]byte, 1)
+		for n, e := os.Stdin.Read(b); e == nil && n > 0 && b[0] != '\n'; n, e = os.Stdin.Read(b) {
+		}
+	}
+	if exit := new(exec.ExitError); errors.As(err, &exit) {
+		return fmt.Errorf("%s s'est terminé avec une erreur (%v)", c.name, err)
+	}
+	return err
+}
+
+func live(src *sources, all bool, out int) {
+	t := &terminal{in: int(os.Stdin.Fd())}
+	t.enter()
+	defer t.leave()
+
+	stop, interrupt := make(chan os.Signal, 1), make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(interrupt, os.Interrupt)
+	// Le clavier n'est relu qu'après le traitement des touches reçues : sinon la
+	// carte prendrait des touches destinées à l'agent ouvert dans le terminal.
+	keys, handled := make(chan []event), make(chan struct{})
 	go func() {
 		buf := make([]byte, 256)
 		var rest []byte
@@ -117,15 +156,30 @@ func live(src *sources, all bool, out int) {
 			var events []event
 			events, rest = parseInput(append(rest, buf[:n]...))
 			keys <- events
+			<-handled
 		}
 	}()
-	snaps := make(chan snapshot)
+	snaps, refresh := make(chan snapshot), make(chan struct{}, 1)
 	go func() {
 		for {
 			snaps <- src.load(all)
-			time.Sleep(pollEvery)
+			select {
+			case <-refresh:
+			case <-time.After(pollEvery):
+			}
 		}
 	}()
+	reload := func() {
+		select {
+		case refresh <- struct{}{}:
+		default:
+		}
+	}
+	type result struct {
+		text string
+		err  error
+	}
+	results := make(chan result, 8)
 
 	u := &ui{}
 	tick := time.NewTicker(250 * time.Millisecond)
@@ -139,16 +193,39 @@ func live(src *sources, all bool, out int) {
 		select {
 		case <-stop:
 			return
+		case <-interrupt:
+			return
 		case <-tick.C: // suit aussi les changements de taille de la fenêtre
 			u.frame++
 		case s := <-snaps:
 			u.update(s)
+		case r := <-results:
+			u.say(r.text, r.err)
+			reload()
 		case events := <-keys:
 			for _, e := range events {
 				if u.handle(e) {
 					return
 				}
+				c := u.request
+				if u.request = nil; c == nil {
+					continue
+				}
+				if !c.screen {
+					go func() { results <- result{c.done, c.run()} }()
+					continue
+				}
+				if err := t.lend(c); err != nil {
+					u.say("", err)
+				}
+				select { // un Ctrl+C destiné à l'agent ne ferme pas la carte
+				case <-interrupt:
+				default:
+				}
+				reload()
+				break // les touches suivantes étaient tapées pour l'agent
 			}
+			handled <- struct{}{}
 		}
 	}
 }

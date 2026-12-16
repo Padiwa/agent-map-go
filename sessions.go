@@ -132,7 +132,8 @@ const (
 type history struct {
 	Activity
 	tail
-	seq int // numéro de la dernière tâche créée
+	seq int    // numéro de la dernière tâche créée
+	cwd string // dossier de départ, où la session peut être reprise
 }
 
 // Reader garde la position de lecture pour ne relire que ce qui est nouveau.
@@ -183,6 +184,31 @@ func (r *Reader) Read(id string) Activity {
 	return h.snapshot()
 }
 
+// closed liste les sessions modifiées depuis moins de keep que Claude Code
+// n'annonce plus : il ne donne que celles qui sont ouvertes.
+func (r *Reader) closed(announced []Session, keep time.Duration) (list []Session) {
+	if keep == 0 {
+		return nil
+	}
+	paths, _ := filepath.Glob(filepath.Join(configDir(), "projects", "*", "*.jsonl"))
+	for _, path := range paths {
+		id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+		info, err := os.Stat(path)
+		if err != nil || time.Since(info.ModTime()) >= keep || !claudeID.MatchString(id) ||
+			slices.ContainsFunc(announced, func(s Session) bool { return s.SessionID == id }) {
+			continue
+		}
+		a := r.Read(id)
+		if a.Prompt == "" { // ouverte puis fermée sans rien demander
+			continue
+		}
+		list = append(list, Session{SessionID: id, Name: a.Title, Agent: "claude", Cwd: r.logs[id].cwd, Status: "closed", Activity: a})
+	}
+	return list
+}
+
+var claudeID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
 type block struct {
 	Type  string         `json:"type"`
 	Text  string         `json:"text"`
@@ -210,6 +236,7 @@ func (h *history) add(line []byte) {
 		IsMeta           bool      `json:"isMeta"`
 		IsCompactSummary bool      `json:"isCompactSummary"`
 		AITitle          string    `json:"aiTitle"`
+		Cwd              string    `json:"cwd"`
 		GitBranch        string    `json:"gitBranch"`
 		Version          string    `json:"version"`
 		Effort           string    `json:"effort"`
@@ -240,6 +267,9 @@ func (h *history) add(line []byte) {
 	case "user", "assistant":
 	default:
 		return
+	}
+	if h.cwd == "" {
+		h.cwd = e.Cwd
 	}
 	set(&h.Branch, e.GitBranch)
 	set(&h.Version, e.Version)

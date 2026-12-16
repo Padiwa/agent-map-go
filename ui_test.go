@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseInput(t *testing.T) {
@@ -13,15 +15,18 @@ func TestParseInput(t *testing.T) {
 		want []event
 		rest string
 	}{
-		{"q", []event{{action: quit}}, ""},
+		{"q", []event{{action: typed, char: 'q'}}, ""},
 		{"\x03", []event{{action: quit}}, ""},
 		{"\x1b", []event{{action: back}}, ""},
 		{"\x1b[A\x1b[B", []event{{action: up}, {action: down}}, ""},
 		{"\x1b[C\x1b[D", []event{{action: open}, {action: left}}, ""},
-		{"\t\x1b[Z\r", []event{{action: next}, {action: previous}, {action: open}}, ""},
-		{"\x1b[<0;12;5M\x1b[<0;12;5m", []event{{click, 12, 5}}, ""}, // enfoncé puis relâché
-		{"\x1b[<64;1;2M\x1b[<65;1;2M", []event{{wheelUp, 1, 2}, {wheelDown, 1, 2}}, ""},
-		{"\x1b[<2;1;1M\x1b[<0;1M\x1b[3~xé", nil, ""},
+		{"\t\x1b[Z\r", []event{{action: next}, {action: previous}, {action: enter}}, ""},
+		{"\x1b[<0;12;5M\x1b[<0;12;5m", []event{{action: click, x: 12, y: 5}}, ""}, // enfoncé puis relâché
+		{"\x1b[<64;1;2M\x1b[<65;1;2M", []event{{action: wheelUp, x: 1, y: 2}, {action: wheelDown, x: 1, y: 2}}, ""},
+		{"\x1b[<2;1;1M\x1b[<0;1M\x1b[3~é", []event{{action: typed, char: 'é'}}, ""},
+		{"a\xc3", []event{{action: typed, char: 'a'}}, "\xc3"}, // caractère coupé en deux
+		{"\x7f\x15", []event{{action: erase}, {action: eraseAll}}, ""},
+		{"\x1b[200~\r\x1b[201~", []event{{action: pasteStart}, {action: enter}, {action: pasteEnd}}, ""},
 		{"\t\x1b[<0;1", []event{{action: next}}, "\x1b[<0;1"},
 	}
 	for _, tt := range tests {
@@ -57,7 +62,7 @@ func TestClickOpensSession(t *testing.T) {
 						continue
 					}
 					found = true
-					u.handle(event{click, width(before) + 2, y + 1})
+					u.handle(event{action: click, x: width(before) + 2, y: y + 1})
 				}
 				if found {
 					break
@@ -74,8 +79,8 @@ func TestClickOpensSession(t *testing.T) {
 func TestClickElsewhere(t *testing.T) {
 	u := testUI()
 	u.screen(120, 40)
-	for _, e := range []event{{click, 60, 1}, {click, 60, 2}, {click, 60, 39}, {click, 60, 40}, {click, 3, 3}} {
-		if u.handle(e); u.opened {
+	for _, e := range [][2]int{{60, 1}, {60, 2}, {60, 39}, {60, 40}, {3, 3}} {
+		if u.handle(event{action: click, x: e[0], y: e[1]}); u.opened {
 			t.Fatalf("le clic %+v ne doit rien ouvrir", e)
 		}
 	}
@@ -104,8 +109,8 @@ func TestKeyboard(t *testing.T) {
 	if u.opened || u.selected != "日本語" {
 		t.Error("Échap doit revenir à la carte en gardant la sélection")
 	}
-	if !u.handle(event{action: quit}) {
-		t.Error("q doit quitter")
+	if !u.handle(event{action: typed, char: 'q'}) || !u.handle(event{action: quit}) {
+		t.Error("q et Ctrl+C doivent quitter")
 	}
 }
 
@@ -195,5 +200,42 @@ func TestDetail(t *testing.T) {
 	}
 	if text := plain(detail(Session{SessionID: "s2"}, 80, "*")); strings.Contains(text, "Branche") || strings.Contains(text, "Tâches") {
 		t.Errorf("les informations absentes ne doivent pas s'afficher :\n%s", text)
+	}
+}
+
+func TestSort(t *testing.T) {
+	ago := func(h int) Activity { return Activity{Last: time.Now().Add(-time.Duration(h) * time.Hour)} }
+	u := &ui{}
+	u.update(snapshot{list: []Session{
+		{SessionID: "z-vieille", Name: "z-vieille", Project: "/p/zoo", Status: "waiting", Activity: ago(5)},
+		{SessionID: "z-recente", Name: "z-recente", Project: "/p/zoo", Status: "idle", Activity: ago(2)},
+		{SessionID: "b", Name: "b", Project: "/p/Banane", Status: "idle", Activity: ago(9)},
+		{SessionID: "a", Name: "a", Project: "/p/abricot", Status: "idle", StartedAt: time.Now().Add(-time.Hour).UnixMilli()},
+	}})
+	u.selected, u.follow = "b", true
+	for _, want := range [][]string{
+		{"z-vieille", "z-recente", "b", "a"}, // état
+		{"a", "b", "z-vieille", "z-recente"}, // nom, sans tenir compte des majuscules
+		{"a", "z-recente", "z-vieille", "b"}, // activité, ou démarrage à défaut
+		{"z-vieille", "z-recente", "b", "a"}, // retour au début
+	} {
+		if text := plain(u.screen(120, 6)); !strings.Contains(text, " b ") {
+			t.Errorf("la sélection doit rester à l'écran :\n%s", text)
+		}
+		var got []string
+		for _, o := range u.shown.owners {
+			if o != "" && !slices.Contains(got, o) {
+				got = append(got, o)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("tri par %s = %v, attendu %v", sortLabels[u.order], got, want)
+		}
+		typeText(u, "s")
+	}
+	u.opened = true
+	before := u.order
+	if typeText(u, "s"); u.order != before {
+		t.Error("s ne doit rien changer dans une fiche")
 	}
 }

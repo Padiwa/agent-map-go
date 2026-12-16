@@ -24,12 +24,13 @@ type sources struct {
 	pi       *piSource
 	opencode *opencodeSource
 	claude   []Session // dernière liste reçue, gardée en cas d'erreur
+	keep     time.Duration
 }
 
 // newSources prépare la lecture ; keep est l'ancienneté maximale des sessions
 // fermées à montrer (0 : seulement les sessions ouvertes).
 func newSources(keep time.Duration) *sources {
-	s := &sources{logs: &Reader{logs: map[string]*history{}}, pi: newPiSource(), opencode: newOpencodeSource()}
+	s := &sources{logs: &Reader{logs: map[string]*history{}}, pi: newPiSource(), opencode: newOpencodeSource(), keep: keep}
 	s.pi.keep, s.opencode.keep = keep, keep
 	return s
 }
@@ -49,7 +50,7 @@ func (s *sources) load(all bool) snapshot {
 			list[i].Agent = "claude"
 			list[i].Activity = s.logs.Read(list[i].SessionID)
 		}
-		s.claude = list
+		s.claude = append(list, s.logs.closed(list, s.keep)...)
 	case errors.Is(err, errNoClaude) && (s.pi.installed() || s.opencode.installed()): // Claude Code est facultatif
 		err = nil
 	}

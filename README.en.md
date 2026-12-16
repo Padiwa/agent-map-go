@@ -26,7 +26,7 @@ The interface is in French, except `--help`, which is in English. The counters a
 
 When several agents are present, each session carries the colored label of its own: `claude`, `pi` or `opencode`. Closed sessions are shown in gray.
 
-Sessions are grouped by git repository, and worktrees created by Claude are attached to their project. The tool is read-only: it never modifies a session.
+Sessions are grouped by git repository, and worktrees created by Claude are attached to their project. The map never modifies a session by itself: only the `o`, `n` and `x` keys act on agents.
 
 ## Installation
 
@@ -66,7 +66,7 @@ agent-map-go
 | `--once` | print the map once and exit (automatic when the output is not a terminal) |
 | `--version` | print the version and exit |
 | `--all` | include Claude Code's completed background sessions |
-| `--recent 7d` | add pi and opencode sessions closed less than 7 days ago (`30m`, `12h`, `30d`…) |
+| `--recent 7d` | add sessions closed less than 7 days ago (`30m`, `12h`, `30d`…) |
 
 | Key | Action |
 |---|---|
@@ -74,11 +74,30 @@ agent-map-go
 | `→` or `Enter`, or click a session | open the session's details |
 | `←` or `Esc` | go back to the map |
 | mouse wheel | scroll |
+| `o` | open the selected session in the terminal |
+| `n` | start a new Claude Code agent in the background |
+| `x` | stop the selected background session, after confirmation |
+| `s` | change the sort order: status (default), project name, last activity |
 | `q` or `Ctrl+C` | quit |
 
 A session's details show its folder, branch, model, context size, last prompt, last reply, tasks and latest tools. This includes excerpts from your conversations, so be careful when sharing your screen.
 
 To select text, hold `Shift` while selecting (depending on your terminal), because the program captures the mouse.
+
+### Controlling agents
+
+| Session | `o` open | `x` stop |
+|---|---|---|
+| Claude Code in the background (`claude --bg`) | yes | yes |
+| Claude Code in another terminal | no | no |
+| Claude Code, pi or opencode, closed (shown with `--recent`) | yes | no |
+| pi or opencode, open | no | no |
+
+`o` hands the terminal over to the agent; the map comes back when you leave it (`Ctrl+Z` for a background Claude Code session, which keeps running).
+
+A closed session leaves the map, but its conversation is kept: run with `--recent 7d` to find it and reopen it with `o`.
+
+`n` asks for a folder, then a prompt. Claude Code must already trust this folder: if not, run `claude` there once. The agent uses your usual settings and quota.
 
 ## How it works
 
