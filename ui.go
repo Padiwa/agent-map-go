@@ -1,6 +1,9 @@
 package main
 
-import "slices"
+import (
+	"os"
+	"slices"
+)
 
 const (
 	top       = 2 // lignes au-dessus du contenu : compteurs et ligne vide
@@ -20,9 +23,29 @@ type ui struct {
 	scroll       int  // dans la carte
 	detailScroll int  // dans la fiche
 
+	form    *form     // saisie d'un nouvel agent
+	ask     *question // confirmation en attente
+	notice  string    // résultat de la dernière action, jusqu'à la touche suivante
+	failed  bool      // la notice est une erreur
+	request *command  // à lancer par la boucle principale
+	pasting bool
+
 	// Dernier affichage, pour savoir ce qui est sous la souris.
 	shown drawing
 	space int
+}
+
+// question demande de confirmer une action sur une session.
+type question struct {
+	text, key string
+	cmd       command
+}
+
+func (u *ui) say(text string, err error) {
+	u.notice, u.failed = text, err != nil
+	if err != nil {
+		u.notice = err.Error()
+	}
 }
 
 func (u *ui) update(s snapshot) {
@@ -30,6 +53,9 @@ func (u *ui) update(s snapshot) {
 	u.loaded = u.loaded || s.err == nil || len(s.list) > 0
 	if _, ok := u.current(); !ok { // la session a disparu
 		u.selected, u.opened = "", false
+	}
+	if u.ask != nil && u.ask.key != u.selected {
+		u.ask = nil
 	}
 }
 
@@ -49,14 +75,56 @@ func (u *ui) open(key string) {
 
 // handle applique une action et indique s'il faut quitter.
 func (u *ui) handle(e event) bool {
+	switch e.action {
+	case quit:
+		return true
+	case pasteStart, pasteEnd:
+		u.pasting = e.action == pasteStart
+		return false
+	}
+	if u.pasting { // un texte collé ne doit rien déclencher
+		if u.form == nil {
+			return false
+		}
+		if e.action != typed {
+			e = event{action: typed, char: ' '}
+		}
+	}
+	if u.form != nil {
+		cmd, closed := u.form.handle(e)
+		if closed {
+			u.form = nil
+		}
+		if cmd != nil {
+			u.request = cmd
+			u.say("lancement de l'agent…", nil)
+		}
+		return false
+	}
+	if q := u.ask; q != nil {
+		if u.ask = nil; e.action == enter {
+			u.request = &q.cmd
+		}
+		return false
+	}
+	u.notice = ""
 	scroll, step := &u.scroll, u.move // sur la carte, les flèches changent de session
 	if u.opened {
 		scroll = &u.detailScroll
 		step = func(n int) { *scroll += n }
 	}
 	switch e.action {
-	case quit:
-		return true
+	case typed:
+		switch e.char {
+		case 'q':
+			return true
+		case 'o':
+			u.openAgent()
+		case 'x':
+			u.stopAgent()
+		case 'n':
+			u.newAgent()
+		}
 	case up:
 		step(-1)
 	case down:
@@ -77,7 +145,7 @@ func (u *ui) handle(e event) bool {
 		u.move(1)
 	case previous:
 		u.move(-1)
-	case open:
+	case open, enter:
 		if !u.opened {
 			u.open(u.selected)
 		}
@@ -88,6 +156,60 @@ func (u *ui) handle(e event) bool {
 		}
 	}
 	return false
+}
+
+func (u *ui) openAgent() {
+	s, ok := u.current()
+	if !ok {
+		u.say("choisis d'abord une session avec ↑↓", nil)
+		return
+	}
+	c, err := openCommand(s)
+	switch {
+	case err != nil:
+		u.say("", err)
+	case maybeOpen(s, u.list):
+		u.ask = &question{"« " + cut(s.title(), 30) + " » est peut-être déjà ouverte ailleurs. L'ouvrir ?", s.key(), c}
+	default:
+		u.request = &c
+	}
+}
+
+func (u *ui) stopAgent() {
+	s, ok := u.current()
+	if !ok {
+		u.say("choisis d'abord une session avec ↑↓", nil)
+		return
+	}
+	c, err := stopCommand(s)
+	if err != nil {
+		u.say("", err)
+		return
+	}
+	u.ask = &question{"Arrêter « " + cut(s.title(), 40) + " » ?", s.key(), c}
+}
+
+// newAgent propose le projet de la session choisie, sinon le dossier actuel.
+func (u *ui) newAgent() {
+	dir, _ := os.Getwd()
+	if s, ok := u.current(); ok {
+		dir = s.Project
+	}
+	u.form = &form{fields: [2]string{shortPath(dir), ""}}
+}
+
+// keysHelp rappelle les actions possibles sur la session choisie.
+func (u *ui) keysHelp() string {
+	help := " · n nouvel agent"
+	if s, ok := u.current(); ok {
+		if _, err := stopCommand(s); err == nil {
+			help = " · x arrêter" + help
+		}
+		if _, err := openCommand(s); err == nil {
+			help = " · o ouvrir" + help
+		}
+	}
+	return help
 }
 
 // move change la sélection en suivant l'ordre de la carte.
@@ -114,9 +236,13 @@ func (u *ui) screen(cols, rows int) []string {
 	scroll, help := &u.scroll, " q quitter"
 	u.shown = drawing{}
 	var lines []string
-	if s, ok := u.current(); ok && u.opened {
+	if u.form != nil {
+		lines = u.form.lines(cols - 1)
+		scroll, help = new(int), " Entrée valider · Tab changer de champ · Ctrl+U effacer · Échap annuler"
+		*scroll = len(lines) // la fin de la saisie reste visible
+	} else if s, ok := u.current(); ok && u.opened {
 		lines = detail(s, cols-1, spin)
-		scroll, help = &u.detailScroll, " ← retour · q quitter"
+		scroll, help = &u.detailScroll, " ← retour · q quitter"+u.keysHelp()
 	} else {
 		switch {
 		case !u.loaded && u.err == nil:
@@ -124,7 +250,7 @@ func (u *ui) screen(cols, rows int) []string {
 		case u.loaded && len(u.list) == 0:
 			lines = []string{none}
 		case u.loaded:
-			help += " · ↑↓ choisir · → ou clic ouvrir"
+			help += u.keysHelp() + " · ↑↓ choisir · → ou clic fiche"
 			if u.shown = draw(u.list, cols, false, spin, u.selected); len(u.shown.lines) > u.space {
 				u.shown = draw(u.list, cols, true, spin, u.selected)
 			}
@@ -133,7 +259,7 @@ func (u *ui) screen(cols, rows int) []string {
 		u.reveal()
 	}
 	*scroll = max(0, min(*scroll, len(lines)-u.space))
-	if len(lines) > u.space {
+	if len(lines) > u.space && u.form == nil {
 		if u.opened {
 			help += " · ↑↓ défiler"
 		} else {
@@ -141,7 +267,15 @@ func (u *ui) screen(cols, rows int) []string {
 		}
 	}
 	foot := sg(help, gray)
-	if u.err != nil {
+	switch {
+	case u.form != nil:
+	case u.ask != nil:
+		foot = sg(" "+u.ask.text+" Entrée confirmer · autre touche annuler", yellow)
+	case u.notice != "" && u.failed:
+		foot = sg(" ⚠ "+u.notice, red)
+	case u.notice != "":
+		foot = sg(" "+u.notice, cyan)
+	case u.err != nil:
 		foot = sg(" ⚠ "+u.err.Error(), red)
 	}
 	screen := append([]string{fit(cols-1, header(u.list)...), ""}, lines[*scroll:min(len(lines), *scroll+u.space)]...)

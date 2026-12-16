@@ -24,7 +24,7 @@ Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code), [pi
 
 Quand plusieurs agents sont présents, chaque session porte l'étiquette colorée du sien : `claude`, `pi` ou `opencode`. Les sessions fermées sont en gris.
 
-Les sessions sont regroupées par dépôt git, et les worktrees créés par Claude sont rattachés à leur projet. L'outil est en lecture seule : il ne modifie aucune session.
+Les sessions sont regroupées par dépôt git, et les worktrees créés par Claude sont rattachés à leur projet. La carte ne modifie jamais une session d'elle-même : seules les touches `o`, `n` et `x` agissent sur les agents.
 
 ## Installation
 
@@ -74,11 +74,27 @@ L'aide intégrée (`agent-map-go --help`) est en anglais.
 | `→` ou `Entrée`, ou clic sur une session | ouvrir la fiche |
 | `←` ou `Échap` | revenir à la carte |
 | molette | défiler |
+| `o` | ouvrir la session choisie dans le terminal |
+| `n` | lancer un nouvel agent Claude Code en arrière-plan |
+| `x` | arrêter la session d'arrière-plan choisie, après confirmation |
 | `q` ou `Ctrl+C` | quitter |
 
 La fiche d'une session montre son dossier, sa branche, son modèle, la taille de son contexte, la dernière demande, la dernière réponse, ses tâches et ses derniers outils. Elle affiche donc des extraits de conversation : attention aux partages d'écran.
 
 Pour sélectionner du texte, maintiens `Maj` pendant la sélection (selon le terminal), car la souris est captée par le programme.
+
+### Piloter les agents
+
+| Session | `o` ouvrir | `x` arrêter |
+|---|---|---|
+| Claude Code en arrière-plan (`claude --bg`) | oui | oui |
+| Claude Code dans un autre terminal | non | non |
+| pi ou opencode, fermée (affichée avec `--recent`) | oui | non |
+| pi ou opencode, ouverte | non | non |
+
+`o` laisse le terminal à l'agent ; la carte revient quand tu le quittes (`Ctrl+Z` pour une session Claude Code en arrière-plan, qui continue de tourner).
+
+`n` demande un dossier, puis une consigne. Claude Code doit déjà faire confiance à ce dossier : sinon, lances-y `claude` une fois. L'agent utilise tes réglages et ton quota habituels.
 
 ## Fonctionnement
 
