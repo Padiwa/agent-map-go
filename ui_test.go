@@ -17,6 +17,7 @@ func TestParseInput(t *testing.T) {
 		{"\x03", []event{{action: quit}}, ""},
 		{"\x1b", []event{{action: back}}, ""},
 		{"\x1b[A\x1b[B", []event{{action: up}, {action: down}}, ""},
+		{"\x1b[C\x1b[D", []event{{action: open}, {action: left}}, ""},
 		{"\t\x1b[Z\r", []event{{action: next}, {action: previous}, {action: open}}, ""},
 		{"\x1b[<0;12;5M\x1b[<0;12;5m", []event{{click, 12, 5}}, ""}, // enfoncé puis relâché
 		{"\x1b[<64;1;2M\x1b[<65;1;2M", []event{{wheelUp, 1, 2}, {wheelDown, 1, 2}}, ""},
@@ -61,7 +62,7 @@ func TestClickOpensSession(t *testing.T) {
 				if found {
 					break
 				}
-				u.handle(event{action: down})
+				u.handle(event{action: wheelDown})
 			}
 			if !found || !u.opened || u.selected != name {
 				t.Errorf("%d lignes, clic sur %s : trouvé=%v ouvert=%v choisi=%q", rows, name, found, u.opened, u.selected)
@@ -105,6 +106,39 @@ func TestKeyboard(t *testing.T) {
 	}
 	if !u.handle(event{action: quit}) {
 		t.Error("q doit quitter")
+	}
+}
+
+func TestArrows(t *testing.T) {
+	u := testUI()
+	press := func(a action) string {
+		u.handle(event{action: a})
+		return plain(u.screen(120, 8))
+	}
+	u.screen(120, 8)
+	if press(open); u.opened {
+		t.Fatal("→ sans sélection ne doit rien ouvrir")
+	}
+	for _, want := range []string{"bloquee", "occupee-avant", "occupee", "repos"} {
+		if text := press(down); u.selected != want || !strings.Contains(text, want) {
+			t.Errorf("↓ : choisi %q, attendu %q à l'écran", u.selected, want)
+		}
+	}
+	if press(up); u.selected != "occupee" {
+		t.Errorf("↑ : choisi %q", u.selected)
+	}
+	press(open)
+	if !u.opened {
+		t.Fatal("→ doit ouvrir la fiche")
+	}
+	if press(down); u.selected != "occupee" || u.detailScroll != 1 {
+		t.Errorf("dans la fiche, ↓ doit défiler : choisi %q, défilement %d", u.selected, u.detailScroll)
+	}
+	if press(left); u.opened || u.selected != "occupee" {
+		t.Error("← doit revenir à la carte en gardant la sélection")
+	}
+	if press(left); u.selected != "occupee" {
+		t.Error("← sur la carte ne doit rien changer")
 	}
 }
 

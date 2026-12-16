@@ -11,6 +11,7 @@ const (
 	quit action = iota
 	up
 	down
+	left
 	next
 	previous
 	open
@@ -64,6 +65,10 @@ func parseSequence(params string, final byte) (event, bool) {
 		return event{action: up}, true
 	case final == 'B':
 		return event{action: down}, true
+	case final == 'C':
+		return event{action: open}, true
+	case final == 'D':
+		return event{action: left}, true
 	case final == 'Z':
 		return event{action: previous}, true
 	case final != 'M' || !strings.HasPrefix(params, "<"): // M : bouton enfoncé
