@@ -1,11 +1,11 @@
-# agent-map
+# agent-map-go
 
 **English** · [Français](README.md)
 
 A mind map of your [Claude Code](https://claude.com/claude-code), [pi](https://pi.dev) and [opencode](https://opencode.ai) sessions, in the terminal: see at a glance which ones are waiting for you, which ones are working and which ones are done.
 
 ```text
- 1 à débloquer   1 en cours   1 au repos   1 fermée
+ 1 à débloquer   1 en cours   1 au repos   1 fermée    arbre  liste
 
                          ╭─ ●  claude  api-auth  attend une autorisation · 2 min
                          │    « Ajoute la connexion par jeton »
@@ -44,7 +44,7 @@ Two views are available: the tree above, and a list with one line per session, w
  ◌  blog       opencode   theme           « Change les couleurs du site »            3 j
 ```
 
-Sessions are grouped by git repository, and worktrees created by Claude are attached to their project. The map never modifies a session by itself: only the `o`, `n` and `x` keys act on agents.
+In the tree, sessions are grouped by git repository, and worktrees created by Claude are attached to their project. The map never modifies a session by itself: only the `o`, `n` and `x` keys act on agents.
 
 ## Installation
 
@@ -124,13 +124,15 @@ A closed session leaves the map, but its conversation is kept: run with `--recen
 
 The list of sessions comes from `claude agents --json`. The last prompt, current tool and task progress are read from the `.jsonl` history files in `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
 
+With `--recent`, closed sessions are found in these same files. The first display can take a few seconds if they are large.
+
 The format of these files is not documented: if it changes, these details may disappear, but the map will still be shown.
 
 ### pi
 
 pi does not report its open sessions. On Linux, they are found from the `pi` processes and their folders; on other systems, the map shows sessions modified in the last 30 minutes. Details come from `~/.pi/agent/sessions` (or `$PI_CODING_AGENT_SESSION_DIR`, or `$PI_CODING_AGENT_DIR/sessions`).
 
-The status is inferred from the last saved message, hence the "?" after it. Permission prompts from extensions are not visible: the session then appears as "travaille ?" (working).
+The status is inferred from the last saved message, hence the "?" after it (in the list, it follows the icon). Permission prompts from extensions are not visible: the session then appears as "travaille ?" (working).
 
 ### opencode
 
@@ -144,8 +146,8 @@ Pushing a `v…` tag to GitHub runs the tests, builds the packages and creates t
 
 ```sh
 git switch main && git pull
-git tag v0.1.0
-git push origin v0.1.0
+git tag vX.Y.Z
+git push origin vX.Y.Z
 ```
 
 To try the build without publishing anything: `goreleaser release --snapshot --clean`, then look in `dist/`.
