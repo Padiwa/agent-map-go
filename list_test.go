@@ -24,7 +24,7 @@ func TestDrawList(t *testing.T) {
 		want string
 	}{
 		{byState, "-2--3--15--4"}, // un titre par groupe, et une ligne vide entre eux
-		{byName, "51432"},
+		{byName, "51423"},
 		{byActivity, "32154"},
 	} {
 		d := drawList(listSample(), 110, "*", "", tt.sort)
@@ -49,6 +49,24 @@ func TestDrawList(t *testing.T) {
 		for _, l := range strings.Split(plain(drawList(listSample(), cols, "*", "2", byState).lines), "\n") {
 			if width(l) > cols {
 				t.Errorf("largeur %d > %d : %q", width(l), cols, l)
+			}
+		}
+	}
+}
+
+func TestSameOrderInBothViews(t *testing.T) {
+	now := time.Now()
+	s := func(id, status string, startedAgo, lastAgo time.Duration) Session {
+		return Session{SessionID: id, Project: "/p", Status: status, StartedAt: now.Add(-startedAgo).UnixMilli(), Activity: Activity{Last: now.Add(-lastAgo)}}
+	}
+	list := []Session{
+		s("calme", "idle", time.Hour, 50*time.Minute), s("active", "idle", 5*time.Hour, time.Minute),
+		s("travail-2", "busy", time.Hour, 0), s("travail-1", "busy", 2*time.Hour, time.Second),
+	}
+	for sort, want := range map[sorting]string{byState: "travail-1 travail-2 active calme", byName: "travail-1 travail-2 active calme", byActivity: "travail-2 travail-1 active calme"} {
+		for view, d := range map[string]drawing{"arbre": draw(list, 120, true, "*", "", sort), "liste": drawList(list, 120, "*", "", sort)} {
+			if got := strings.Join(strings.Fields(strings.Join(d.owners, " ")), " "); got != want {
+				t.Errorf("%s par %s : %s, attendu %s", view, sortLabels[sort], got, want)
 			}
 		}
 	}

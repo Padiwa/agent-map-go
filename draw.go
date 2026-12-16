@@ -314,25 +314,6 @@ type drawing struct {
 	left          int
 }
 
-// sorting est l'ordre de la carte.
-type sorting int
-
-const (
-	byState    sorting = iota // ce qui attend d'abord
-	byName                    // projets par ordre alphabétique
-	byActivity                // le plus récent d'abord
-)
-
-var sortLabels = []string{"état", "nom de projet", "dernière activité"}
-
-// activity est la date du dernier échange, sinon celle du démarrage.
-func (s Session) activity() time.Time {
-	if s.Activity.Last.IsZero() && s.StartedAt > 0 {
-		return time.UnixMilli(s.StartedAt)
-	}
-	return s.Activity.Last
-}
-
 func draw(list []Session, cols int, compact bool, spin, selected string, sort sorting) drawing {
 	groups, order := map[string][]Session{}, []string{}
 	nameW := 0
@@ -366,18 +347,7 @@ func draw(list []Session, cols int, compact bool, spin, selected string, sort so
 	var kids []node
 	for _, p := range order {
 		g, color := groups[p], colors[p]
-		slices.SortStableFunc(g, func(x, y Session) int {
-			if sort == byActivity {
-				return y.activity().Compare(x.activity())
-			}
-			if d := lookOf(x, "").kind - lookOf(y, "").kind; d != 0 {
-				return d
-			}
-			if x.Status == "closed" { // la plus récente d'abord
-				return y.Activity.Last.Compare(x.Activity.Last)
-			}
-			return int(x.StartedAt/1000 - y.StartedAt/1000)
-		})
+		slices.SortStableFunc(g, sort.compare)
 		var leaves []node
 		for _, s := range g {
 			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected, tag))

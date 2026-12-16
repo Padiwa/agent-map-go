@@ -11,13 +11,6 @@ var groupTitles = [...]string{waiting: "À DÉBLOQUER", failed: "EN ÉCHEC", bus
 
 func projectName(p string) string { return cut(clean(filepath.Base(p)), 22) }
 
-func compareProjects(a, b string) int {
-	if c := strings.Compare(strings.ToLower(projectName(a)), strings.ToLower(projectName(b))); c != 0 {
-		return c
-	}
-	return strings.Compare(a, b)
-}
-
 // projectColors donne à chaque projet une couleur qui ne dépend ni du tri ni de la vue.
 func projectColors(list []Session) map[string]string {
 	colors := map[string]string{}
@@ -45,17 +38,10 @@ func drawList(list []Session, cols int, spin, selected string, sort sorting) dra
 	colors, tag := projectColors(list), severalAgents(list)
 	list = slices.Clone(list)
 	slices.SortStableFunc(list, func(a, b Session) int {
-		c := 0
-		switch sort {
-		case byState:
-			c = lookOf(a, "").kind - lookOf(b, "").kind
-		case byName:
-			c = compareProjects(a.Project, b.Project)
-		}
-		if c != 0 {
+		if c := compareProjects(a.Project, b.Project); sort == byName && c != 0 {
 			return c
 		}
-		return b.activity().Compare(a.activity())
+		return sort.compare(a, b)
 	})
 
 	const ageW = 7
