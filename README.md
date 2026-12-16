@@ -3,18 +3,21 @@
 Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code), [pi](https://pi.dev) et [opencode](https://opencode.ai), dans le terminal : d'un coup d'œil, celles qui attendent une réponse, celles qui travaillent et celles qui ont fini.
 
 ```text
- 1 à débloquer   1 en cours   1 au repos
+ 1 à débloquer   1 en cours   1 au repos   1 fermée
 
-                              ╭─ ● api-auth  attend une autorisation · 2 min
-                              │    « Ajoute la connexion par jeton »
-               ╭─  boutique ──┤    → Bash go test ./...
-               │              │
-               │              ╰─ ▶ refonte-panier  travaille
- Claude Code ──┤                   « Simplifie le calcul du panier »
-               │                   █████░░░ 3/5  → Edit panier.go
-               │
-               ╰─  blog     ──── ✓ articles  a fini, prête pour la suite · 2 min
-                                   « Corrige les fautes du dernier article »
+                         ╭─ ●  claude  api-auth  attend une autorisation · 2 min
+                         │    « Ajoute la connexion par jeton »
+          ╭─  boutique ──┤    → Bash go test ./...
+          │              │
+          │              ╰─ ▶  pi  refonte-panier  travaille ?
+ Agents ──┤                   « Simplifie le calcul du panier »
+          │                   █████░░░ 3/5  → edit panier.go
+          │
+          │              ╭─ ✓  opencode  articles  a fini, prête pour la suite ? · 5 min
+          ╰─  blog     ──┤    « Corrige les fautes du dernier article »
+                         │
+                         ╰─ ◌  opencode  theme  fermée · 3 j
+                              « Change les couleurs du site »
 ```
 
 Quand plusieurs agents sont présents, chaque session porte l'étiquette colorée du sien : `claude`, `pi` ou `opencode`. Les sessions fermées sont en gris.
@@ -46,7 +49,7 @@ claude-map-go
 | Option | Effet |
 |---|---|
 | `--once` | affiche la carte une fois puis quitte (automatique si la sortie n'est pas un terminal) |
-| `--all` | inclut les sessions d'arrière-plan terminées |
+| `--all` | inclut les sessions d'arrière-plan terminées de Claude Code |
 | `--recent 7d` | ajoute les sessions pi et opencode fermées depuis moins de 7 jours (`30m`, `12h`, `30d`…) |
 
 | Touche | Action |
