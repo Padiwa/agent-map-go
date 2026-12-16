@@ -1,11 +1,11 @@
-# agent-map
+# agent-map-go
 
 **English** · [Français](README.md)
 
 A mind map of your [Claude Code](https://claude.com/claude-code), [pi](https://pi.dev) and [opencode](https://opencode.ai) sessions, in the terminal: see at a glance which ones are waiting for you, which ones are working and which ones are done.
 
 ```text
- 1 à débloquer   1 en cours   1 au repos   1 fermée
+ 1 à débloquer   1 en cours   1 au repos   1 fermée    arbre  liste
 
                          ╭─ ●  claude  api-auth  attend une autorisation · 2 min
                          │    « Ajoute la connexion par jeton »
@@ -26,7 +26,25 @@ The interface is in French, except `--help`, which is in English. The counters a
 
 When several agents are present, each session carries the colored label of its own: `claude`, `pi` or `opencode`. Closed sessions are shown in gray.
 
-Sessions are grouped by git repository, and worktrees created by Claude are attached to their project. The map never modifies a session by itself: only the `o`, `n` and `x` keys act on agents.
+Two views are available: the tree above, and a list with one line per session, where whatever is waiting for you comes first:
+
+```text
+ 1 à débloquer   1 en cours   1 au repos   1 fermée    arbre  liste
+
+ À DÉBLOQUER
+ ●  boutique   claude     api-auth        attend une autorisation                  2 min
+
+ EN COURS
+ ▶? boutique   pi         refonte-panier  █████░░░ 3/5 → edit panier.go
+
+ AU REPOS
+ ✓? blog       opencode   articles        « Corrige les fautes du dernier… »       5 min
+
+ FERMÉES
+ ◌  blog       opencode   theme           « Change les couleurs du site »            3 j
+```
+
+In the tree, sessions are grouped by git repository, and worktrees created by Claude are attached to their project. The map never modifies a session by itself: only the `o`, `n` and `x` keys act on agents.
 
 ## Installation
 
@@ -44,8 +62,6 @@ Releases also include archives for Linux, macOS and Windows. With Go:
 ```sh
 go install github.com/Padiwa/agent-map-go@latest
 ```
-
-While the repository is private, you need Git access to it, and you must first run `go env -w GOPRIVATE='github.com/Padiwa/*'`.
 
 Or from source:
 
@@ -77,7 +93,8 @@ agent-map-go
 | `o` | open the selected session in the terminal |
 | `n` | start a new Claude Code agent in the background |
 | `x` | stop the selected background session, after confirmation |
-| `s` | change the sort order: status (default), project name, last activity |
+| `v`, or click "arbre" (tree) or "liste" (list) at the top | switch view |
+| `s` | change the sort order: status (default), project name, last activity; the list is only grouped by status with the first one |
 | `q` or `Ctrl+C` | quit |
 
 A session's details show its folder, branch, model, context size, last prompt, last reply, tasks and latest tools. This includes excerpts from your conversations, so be careful when sharing your screen.
@@ -105,28 +122,18 @@ A closed session leaves the map, but its conversation is kept: run with `--recen
 
 The list of sessions comes from `claude agents --json`. The last prompt, current tool and task progress are read from the `.jsonl` history files in `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
 
+With `--recent`, closed sessions are found in these same files. The first display can take a few seconds if they are large.
+
 The format of these files is not documented: if it changes, these details may disappear, but the map will still be shown.
 
 ### pi
 
 pi does not report its open sessions. On Linux, they are found from the `pi` processes and their folders; on other systems, the map shows sessions modified in the last 30 minutes. Details come from `~/.pi/agent/sessions` (or `$PI_CODING_AGENT_SESSION_DIR`, or `$PI_CODING_AGENT_DIR/sessions`).
 
-The status is inferred from the last saved message, hence the "?" after it. Permission prompts from extensions are not visible: the session then appears as "travaille ?" (working).
+The status is inferred from the last saved message, hence the "?" after it (in the list, it follows the icon). Permission prompts from extensions are not visible: the session then appears as "travaille ?" (working).
 
 ### opencode
 
 As with pi, open sessions are inferred from processes and the status is followed by a "?". Details come from the `~/.local/share/opencode/opencode.db` database (or `$XDG_DATA_HOME/opencode/opencode.db`), read with `sqlite3` in read-only mode and only when it changes. Without `sqlite3`, sessions appear without details.
 
 Permission prompts are not detected, and sessions started from `opencode serve` or `opencode web` are not shown.
-
-## Publishing a version
-
-Pushing a `v…` tag to GitHub runs the tests, builds the packages and creates the release:
-
-```sh
-git switch main && git pull
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-To try the build without publishing anything: `goreleaser release --snapshot --clean`, then look in `dist/`.

@@ -1,4 +1,4 @@
-// agent-map : carte mentale des sessions Claude Code, pi et opencode, dans le terminal.
+// agent-map-go : carte mentale des sessions Claude Code, pi et opencode, dans le terminal.
 // La carte ne modifie aucune session : seules les touches o, n et x agissent sur les agents.
 package main
 
