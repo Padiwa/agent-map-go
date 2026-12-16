@@ -77,6 +77,7 @@ L'aide intégrée (`agent-map-go --help`) est en anglais.
 | `o` | ouvrir la session choisie dans le terminal |
 | `n` | lancer un nouvel agent Claude Code en arrière-plan |
 | `x` | arrêter la session d'arrière-plan choisie, après confirmation |
+| `s` | changer le tri : état (par défaut), nom de projet, dernière activité |
 | `q` ou `Ctrl+C` | quitter |
 
 La fiche d'une session montre son dossier, sa branche, son modèle, la taille de son contexte, la dernière demande, la dernière réponse, ses tâches et ses derniers outils. Elle affiche donc des extraits de conversation : attention aux partages d'écran.

@@ -77,6 +77,7 @@ agent-map-go
 | `o` | open the selected session in the terminal |
 | `n` | start a new Claude Code agent in the background |
 | `x` | stop the selected background session, after confirmation |
+| `s` | change the sort order: status (default), project name, last activity |
 | `q` or `Ctrl+C` | quit |
 
 A session's details show its folder, branch, model, context size, last prompt, last reply, tasks and latest tools. This includes excerpts from your conversations, so be careful when sharing your screen.

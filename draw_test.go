@@ -109,7 +109,7 @@ func sample() []Session {
 }
 
 func TestDrawOrder(t *testing.T) {
-	text := ansi.ReplaceAllString(strings.Join(draw(sample(), 120, false, "*", "").lines, "\n"), "")
+	text := ansi.ReplaceAllString(strings.Join(draw(sample(), 120, false, "*", "", byState).lines, "\n"), "")
 	pos := -1
 	for _, want := range []string{"● bloquee", "* occupee-avant", "* occupee ", "████░░░░ 1/2  → Edit panier.go", "✓ repos", "✓ 日本語"} {
 		i := strings.Index(text, want)
@@ -131,7 +131,7 @@ func TestAgentAndClosedStyles(t *testing.T) {
 		{Name: "b", Agent: "pi", Status: "idle"},
 		{Name: "c", Agent: "opencode", Status: "closed", Activity: Activity{Prompt: "deux", Tasks: []Task{{Status: "completed"}}}},
 	}
-	lines := draw(list, 120, false, "*", "").lines
+	lines := draw(list, 120, false, "*", "", byState).lines
 	text := strings.Join(lines, "\n")
 	for _, want := range []string{
 		paint(" claude ", agentColors["claude"], inverse) + " " + paint("a", bold),
@@ -143,7 +143,7 @@ func TestAgentAndClosedStyles(t *testing.T) {
 			t.Errorf("%q absent de :\n%s", want, text)
 		}
 	}
-	if text := plain(draw(list[:1], 120, false, "*", "").lines); strings.Contains(text, " claude ") {
+	if text := plain(draw(list[:1], 120, false, "*", "", byState).lines); strings.Contains(text, " claude ") {
 		t.Errorf("pas d'étiquette avec un seul agent :\n%s", text)
 	}
 }
@@ -151,14 +151,14 @@ func TestAgentAndClosedStyles(t *testing.T) {
 func TestLongTitleKeepsState(t *testing.T) {
 	list := []Session{{Name: strings.Repeat("titre ", 30), SessionID: "s1", Status: "waiting"}}
 	for _, selected := range []string{"", "s1"} {
-		if text := plain(draw(list, 100, false, "*", selected).lines); !strings.Contains(text, "…") || !strings.Contains(text, "attend ta réponse") {
+		if text := plain(draw(list, 100, false, "*", selected, byState).lines); !strings.Contains(text, "…") || !strings.Contains(text, "attend ta réponse") {
 			t.Errorf("l'état doit rester visible :\n%s", text)
 		}
 	}
 }
 
 func TestDrawCompact(t *testing.T) {
-	text := strings.Join(draw(sample(), 120, true, "*", "").lines, "\n")
+	text := strings.Join(draw(sample(), 120, true, "*", "", byState).lines, "\n")
 	if strings.Contains(text, "«") || strings.Contains(text, "Edit") {
 		t.Errorf("le mode compact ne doit pas afficher les détails :\n%s", text)
 	}
@@ -169,7 +169,7 @@ func TestDrawFitsWindow(t *testing.T) {
 	for _, cols := range []int{60, 80, 120, 200} {
 		for _, compact := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/%v", cols, compact), func(t *testing.T) {
-				for _, l := range draw(sample(), cols, compact, "*", "").lines {
+				for _, l := range draw(sample(), cols, compact, "*", "", byState).lines {
 					if w := width(ansi.ReplaceAllString(l, "")); w > cols {
 						t.Errorf("largeur %d > %d : %q", w, cols, l)
 					}

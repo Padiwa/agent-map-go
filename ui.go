@@ -23,6 +23,7 @@ type ui struct {
 	scroll       int  // dans la carte
 	detailScroll int  // dans la fiche
 
+	order   sorting
 	form    *form     // saisie d'un nouvel agent
 	ask     *question // confirmation en attente
 	notice  string    // résultat de la dernière action, jusqu'à la touche suivante
@@ -124,6 +125,12 @@ func (u *ui) handle(e event) bool {
 			u.stopAgent()
 		case 'n':
 			u.newAgent()
+		case 's':
+			if !u.opened {
+				u.order = (u.order + 1) % sorting(len(sortLabels))
+				u.follow, u.scroll = true, 0
+				u.say("tri par "+sortLabels[u.order], nil)
+			}
 		}
 	case up:
 		step(-1)
@@ -250,9 +257,9 @@ func (u *ui) screen(cols, rows int) []string {
 		case u.loaded && len(u.list) == 0:
 			lines = []string{none}
 		case u.loaded:
-			help += u.keysHelp() + " · ↑↓ choisir · → ou clic fiche"
-			if u.shown = draw(u.list, cols, false, spin, u.selected); len(u.shown.lines) > u.space {
-				u.shown = draw(u.list, cols, true, spin, u.selected)
+			help += u.keysHelp() + " · s trier · ↑↓ choisir · → ou clic fiche"
+			if u.shown = draw(u.list, cols, false, spin, u.selected, u.order); len(u.shown.lines) > u.space {
+				u.shown = draw(u.list, cols, true, spin, u.selected, u.order)
 			}
 			lines = u.shown.lines
 		}

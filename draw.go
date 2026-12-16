@@ -319,7 +319,26 @@ type drawing struct {
 	left          int
 }
 
-func draw(list []Session, cols int, compact bool, spin, selected string) drawing {
+// sorting est l'ordre de la carte.
+type sorting int
+
+const (
+	byState    sorting = iota // ce qui attend d'abord
+	byName                    // projets par ordre alphabétique
+	byActivity                // le plus récent d'abord
+)
+
+var sortLabels = []string{"état", "nom de projet", "dernière activité"}
+
+// activity est la date du dernier échange, sinon celle du démarrage.
+func (s Session) activity() time.Time {
+	if s.Activity.Last.IsZero() && s.StartedAt > 0 {
+		return time.UnixMilli(s.StartedAt)
+	}
+	return s.Activity.Last
+}
+
+func draw(list []Session, cols int, compact bool, spin, selected string, sort sorting) drawing {
 	groups, order := map[string][]Session{}, []string{}
 	nameW := 0
 	nameOf := func(p string) string { return cut(clean(filepath.Base(p)), 22) }
@@ -337,10 +356,34 @@ func draw(list []Session, cols int, compact bool, spin, selected string) drawing
 		root = " " + agentName(list[0].Agent) + " "
 	}
 	room := max(16, cols-width(root)-nameW-13)
-	var kids []node
+	colors := map[string]string{} // un projet garde sa couleur quand le tri change
 	for i, p := range order {
-		g, color := groups[p], palette[i%len(palette)]
+		colors[p] = palette[i%len(palette)]
+	}
+	switch sort {
+	case byName:
+		slices.SortStableFunc(order, func(a, b string) int {
+			if c := strings.Compare(strings.ToLower(nameOf(a)), strings.ToLower(nameOf(b))); c != 0 {
+				return c
+			}
+			return strings.Compare(a, b)
+		})
+	case byActivity:
+		latest := map[string]time.Time{}
+		for _, s := range list {
+			if t := s.activity(); t.After(latest[s.Project]) {
+				latest[s.Project] = t
+			}
+		}
+		slices.SortStableFunc(order, func(a, b string) int { return latest[b].Compare(latest[a]) })
+	}
+	var kids []node
+	for _, p := range order {
+		g, color := groups[p], colors[p]
 		slices.SortStableFunc(g, func(x, y Session) int {
+			if sort == byActivity {
+				return y.activity().Compare(x.activity())
+			}
 			if d := lookOf(x, "").kind - lookOf(y, "").kind; d != 0 {
 				return d
 			}

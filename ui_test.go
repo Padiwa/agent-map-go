@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseInput(t *testing.T) {
@@ -198,5 +200,42 @@ func TestDetail(t *testing.T) {
 	}
 	if text := plain(detail(Session{SessionID: "s2"}, 80, "*")); strings.Contains(text, "Branche") || strings.Contains(text, "Tâches") {
 		t.Errorf("les informations absentes ne doivent pas s'afficher :\n%s", text)
+	}
+}
+
+func TestSort(t *testing.T) {
+	ago := func(h int) Activity { return Activity{Last: time.Now().Add(-time.Duration(h) * time.Hour)} }
+	u := &ui{}
+	u.update(snapshot{list: []Session{
+		{SessionID: "z-vieille", Name: "z-vieille", Project: "/p/zoo", Status: "waiting", Activity: ago(5)},
+		{SessionID: "z-recente", Name: "z-recente", Project: "/p/zoo", Status: "idle", Activity: ago(2)},
+		{SessionID: "b", Name: "b", Project: "/p/Banane", Status: "idle", Activity: ago(9)},
+		{SessionID: "a", Name: "a", Project: "/p/abricot", Status: "idle", StartedAt: time.Now().Add(-time.Hour).UnixMilli()},
+	}})
+	u.selected, u.follow = "b", true
+	for _, want := range [][]string{
+		{"z-vieille", "z-recente", "b", "a"}, // état
+		{"a", "b", "z-vieille", "z-recente"}, // nom, sans tenir compte des majuscules
+		{"a", "z-recente", "z-vieille", "b"}, // activité, ou démarrage à défaut
+		{"z-vieille", "z-recente", "b", "a"}, // retour au début
+	} {
+		if text := plain(u.screen(120, 6)); !strings.Contains(text, " b ") {
+			t.Errorf("la sélection doit rester à l'écran :\n%s", text)
+		}
+		var got []string
+		for _, o := range u.shown.owners {
+			if o != "" && !slices.Contains(got, o) {
+				got = append(got, o)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("tri par %s = %v, attendu %v", sortLabels[u.order], got, want)
+		}
+		typeText(u, "s")
+	}
+	u.opened = true
+	before := u.order
+	if typeText(u, "s"); u.order != before {
+		t.Error("s ne doit rien changer dans une fiche")
 	}
 }

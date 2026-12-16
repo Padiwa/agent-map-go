@@ -56,7 +56,7 @@ func main() {
 		}
 		lines := []string{none}
 		if len(s.list) > 0 {
-			lines = draw(s.list, cols, false, "▶", "").lines
+			lines = draw(s.list, cols, false, "▶", "", byState).lines
 		}
 		fmt.Println(fit(cols, header(s.list)...) + "\n\n" + strings.Join(lines, "\n"))
 		return
