@@ -61,8 +61,6 @@ Les releases contiennent aussi des archives pour Linux, macOS et Windows. Avec G
 go install github.com/Padiwa/agent-map-go@latest
 ```
 
-Tant que le dépôt est privé, il faut y avoir accès avec Git et lancer d'abord `go env -w GOPRIVATE='github.com/Padiwa/*'`.
-
 Ou depuis les sources :
 
 ```sh
@@ -139,15 +137,3 @@ L'état est déduit du dernier message enregistré, d'où le « ? » qui le suit
 Comme pour pi, les sessions ouvertes sont déduites des processus et l'état est suivi d'un « ? ». Les détails viennent de la base `~/.local/share/opencode/opencode.db` (ou `$XDG_DATA_HOME/opencode/opencode.db`), lue avec `sqlite3` en lecture seule et seulement quand elle change. Sans `sqlite3`, les sessions apparaissent sans détails.
 
 Les demandes d'autorisation ne sont pas reconnues, et les sessions lancées depuis `opencode serve` ou `opencode web` ne sont pas affichées.
-
-## Publier une version
-
-Un tag `v…` poussé sur GitHub lance les tests, construit les paquets et crée la release :
-
-```sh
-git switch main && git pull
-git tag vX.Y.Z
-git push origin vX.Y.Z
-```
-
-Pour essayer la construction sans rien publier : `goreleaser release --snapshot --clean`, puis regarder dans `dist/`.

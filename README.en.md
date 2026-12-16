@@ -63,8 +63,6 @@ Releases also include archives for Linux, macOS and Windows. With Go:
 go install github.com/Padiwa/agent-map-go@latest
 ```
 
-While the repository is private, you need Git access to it, and you must first run `go env -w GOPRIVATE='github.com/Padiwa/*'`.
-
 Or from source:
 
 ```sh
@@ -139,15 +137,3 @@ The status is inferred from the last saved message, hence the "?" after it (in t
 As with pi, open sessions are inferred from processes and the status is followed by a "?". Details come from the `~/.local/share/opencode/opencode.db` database (or `$XDG_DATA_HOME/opencode/opencode.db`), read with `sqlite3` in read-only mode and only when it changes. Without `sqlite3`, sessions appear without details.
 
 Permission prompts are not detected, and sessions started from `opencode serve` or `opencode web` are not shown.
-
-## Publishing a version
-
-Pushing a `v…` tag to GitHub runs the tests, builds the packages and creates the release:
-
-```sh
-git switch main && git pull
-git tag vX.Y.Z
-git push origin vX.Y.Z
-```
-
-To try the build without publishing anything: `goreleaser release --snapshot --clean`, then look in `dist/`.
