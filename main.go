@@ -1,4 +1,4 @@
-// claude-map : carte mentale des sessions Claude Code, pi et opencode, dans le terminal.
+// agent-map : carte mentale des sessions Claude Code, pi et opencode, dans le terminal.
 // Lecture seule : n'écrit rien et ne modifie aucune session.
 package main
 

@@ -1,4 +1,4 @@
-# claude-map
+# agent-map
 
 Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code), [pi](https://pi.dev) et [opencode](https://opencode.ai), dans le terminal : d'un coup d'œil, celles qui attendent une réponse, celles qui travaillent et celles qui ont fini.
 
@@ -29,21 +29,23 @@ Les sessions sont regroupées par dépôt git, et les worktrees créés par Clau
 Prérequis : Go 1.22 ou plus, et au moins un des trois agents. Pour Claude Code, la commande `claude` doit être dans le `PATH`, dans une version qui prend en charge `claude agents --json` (sinon : `claude update`). Pour opencode, il faut la commande `sqlite3` (3.33 ou plus).
 
 ```sh
-go install github.com/Padiwa/claude-map-go@latest
+go install github.com/Padiwa/agent-map-go@latest
 ```
+
+Tant que le dépôt est privé, il faut y avoir accès avec Git et lancer d'abord `go env -w GOPRIVATE='github.com/Padiwa/*'`.
 
 Ou depuis les sources :
 
 ```sh
-git clone https://github.com/Padiwa/claude-map-go.git
-cd claude-map-go
+git clone https://github.com/Padiwa/agent-map-go.git
+cd agent-map-go
 go build
 ```
 
 ## Utilisation
 
 ```sh
-claude-map-go
+agent-map-go
 ```
 
 | Option | Effet |
