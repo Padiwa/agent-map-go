@@ -165,26 +165,28 @@ func header(list []Session) []seg {
 // ---------- carte ----------
 
 // node est un bloc de lignes ; at est la ligne où arrive la branche.
+// owners donne, pour chaque ligne, la session affichée (vide s'il n'y en a pas).
 type node struct {
-	lines []string
-	at    int
+	lines  []string
+	owners []string
+	at     int
 }
 
 // branch relie un nœud à ses enfants.
 func branch(label string, labelWidth int, kids []node, color string, gap bool) node {
-	var lines []string
+	var lines, owners []string
 	hooks := map[int]bool{}
 	first, last := -1, 0
 	for i, k := range kids {
 		if i > 0 && gap {
-			lines = append(lines, "")
+			lines, owners = append(lines, ""), append(owners, "")
 		}
 		last = len(lines) + k.at
 		hooks[last] = true
 		if first < 0 {
 			first = last
 		}
-		lines = append(lines, k.lines...)
+		lines, owners = append(lines, k.lines...), append(owners, k.owners...)
 	}
 	mid := (first + last) / 2
 	for y, line := range lines {
@@ -214,33 +216,31 @@ func branch(label string, labelWidth int, kids []node, color string, gap bool) n
 		}
 		lines[y] = pick(label+paint("──", color), strings.Repeat(" ", labelWidth+2)) + paint(j, color) + line
 	}
-	return node{lines, mid}
+	return node{lines, owners, mid}
 }
 
-func leaf(s Session, l look, room int, compact bool) node {
-	a, name := s.Activity, clean(s.Name)
-	if name == "" {
-		name = s.ID
-	}
-	if name == "" {
-		name = cut(s.SessionID, 9)
-	}
+func leaf(s Session, l look, room int, compact, selected bool) node {
+	a := s.Activity
 	label := l.label
 	if !a.Last.IsZero() && l.kind != busy {
 		label += " · " + ago(a.Last)
 	}
-	lines := []string{fit(room, sg(l.icon+" ", l.color), sg(name, bold), sg("  "+label, l.color))}
+	name := sg(s.title(), bold)
+	if selected {
+		name = sg(" "+s.title()+" ", bold, inverse)
+	}
+	lines := []string{fit(room, sg(l.icon+" ", l.color), name, sg("  "+label, l.color))}
 	if compact {
-		return node{lines, 0}
+		return node{lines, []string{s.key()}, 0}
 	}
 	if a.Prompt != "" {
 		lines = append(lines, fit(room, sg("  « "+cut(a.Prompt, min(70, room-6))+" »")))
 	}
 	var detail []seg
-	if a.Total > 0 {
-		full := (a.Done*16 + a.Total) / (2 * a.Total) // arrondi sur 8 cases
+	if done, total := a.progress(); total > 0 {
+		full := (done*16 + total) / (2 * total) // arrondi sur 8 cases
 		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), green),
-			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", a.Done, a.Total)))
+			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", done, total)))
 	}
 	if a.Tool != "" && l.kind != idle {
 		detail = append(detail, sg("  → "+a.Tool, gray))
@@ -248,10 +248,20 @@ func leaf(s Session, l look, room int, compact bool) node {
 	if len(detail) > 0 {
 		lines = append(lines, fit(room, detail...))
 	}
-	return node{lines, 0}
+	owners := make([]string, len(lines))
+	for i := range owners {
+		owners[i] = s.key()
+	}
+	return node{lines, owners, 0}
 }
 
-func draw(list []Session, cols int, compact bool, spin string) []string {
+// drawing est la carte dessinée ; les sessions commencent après la colonne left.
+type drawing struct {
+	lines, owners []string
+	left          int
+}
+
+func draw(list []Session, cols int, compact bool, spin, selected string) drawing {
 	groups, order := map[string][]Session{}, []string{}
 	nameW := 0
 	nameOf := func(p string) string { return cut(clean(filepath.Base(p)), 22) }
@@ -275,11 +285,12 @@ func draw(list []Session, cols int, compact bool, spin string) []string {
 		})
 		var leaves []node
 		for _, s := range g {
-			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact))
+			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected))
 		}
 		n := nameOf(p)
 		label := paint(" "+n+strings.Repeat(" ", nameW-width(n)+1), bold, inverse, color)
 		kids = append(kids, branch(label, nameW+2, leaves, color, !compact))
 	}
-	return branch(paint(root, bold, inverse), width(root), kids, gray, true).lines
+	n := branch(paint(root, bold, inverse), width(root), kids, gray, true)
+	return drawing{n.lines, n.owners, width(root) + nameW + 12}
 }

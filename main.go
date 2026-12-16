@@ -54,7 +54,7 @@ func main() {
 		}
 		lines := []string{none}
 		if len(s.list) > 0 {
-			lines = draw(s.list, cols, false, "▶")
+			lines = draw(s.list, cols, false, "▶", "").lines
 		}
 		fmt.Println(fit(cols, header(s.list)...) + "\n\n" + strings.Join(lines, "\n"))
 		return
@@ -67,20 +67,24 @@ func live(reader *Reader, all bool, out int) {
 	if old, err := term.MakeRaw(in); err == nil {
 		defer term.Restore(in, old)
 	}
-	fmt.Print("\x1b[?1049h\x1b[?25l")
-	defer fmt.Print("\x1b[?25h\x1b[?1049l")
+	// Écran secondaire, curseur masqué, clics et molette transmis au programme.
+	fmt.Print("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
+	defer fmt.Print("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	keys := make(chan string)
+	keys := make(chan []event)
 	go func() {
-		buf := make([]byte, 64)
+		buf := make([]byte, 256)
+		var rest []byte
 		for {
 			n, err := os.Stdin.Read(buf)
 			if err != nil {
 				return
 			}
-			keys <- string(buf[:n])
+			var events []event
+			events, rest = parseInput(append(rest, buf[:n]...))
+			keys <- events
 		}
 	}()
 	snaps := make(chan snapshot)
@@ -91,67 +95,28 @@ func live(reader *Reader, all bool, out int) {
 		}
 	}()
 
-	var list []Session
-	var lastErr error
-	loaded, frame, scroll := false, 0, 0
+	u := &ui{}
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		scroll = render(out, list, lastErr, loaded, frame, scroll)
+		cols, rows, err := term.GetSize(out)
+		if err != nil || cols <= 0 || rows <= 0 {
+			cols, rows = 100, 30
+		}
+		fmt.Print("\x1b[H" + strings.Join(u.screen(cols, rows), "\x1b[K\r\n") + "\x1b[K\x1b[J")
 		select {
 		case <-stop:
 			return
 		case <-tick.C: // suit aussi les changements de taille de la fenêtre
-			frame++
+			u.frame++
 		case s := <-snaps:
-			if lastErr = s.err; s.err == nil { // en cas d'erreur, on garde la dernière carte
-				list, loaded = s.list, true
-			}
-		case k := <-keys:
-			switch k {
-			case "q", "\x03":
-				return
-			case "\x1b[A":
-				scroll--
-			case "\x1b[B":
-				scroll++
+			u.update(s)
+		case events := <-keys:
+			for _, e := range events {
+				if u.handle(e) {
+					return
+				}
 			}
 		}
 	}
-}
-
-func render(out int, list []Session, err error, loaded bool, frame, scroll int) int {
-	cols, rows, e := term.GetSize(out)
-	if e != nil || cols <= 0 || rows <= 0 {
-		cols, rows = 100, 30
-	}
-	space := max(1, rows-4)
-	var lines []string
-	switch {
-	case !loaded && err == nil:
-		lines = []string{" Recherche des sessions…"}
-	case loaded && len(list) == 0:
-		lines = []string{none}
-	case loaded:
-		spin := spinner[frame%len(spinner)]
-		if lines = draw(list, cols, false, spin); len(lines) > space {
-			lines = draw(list, cols, true, spin)
-		}
-	}
-	scroll = max(0, min(scroll, len(lines)-space))
-	help := " q quitter"
-	if len(lines) > space {
-		help += " · ↑↓ défiler"
-	}
-	foot := sg(help, gray)
-	if err != nil {
-		foot = sg(" ⚠ "+err.Error(), red)
-	}
-	screen := append([]string{fit(cols-1, header(list)...), ""}, lines[scroll:min(len(lines), scroll+space)]...)
-	for len(screen) < rows-1 {
-		screen = append(screen, "")
-	}
-	screen = append(screen, fit(cols-1, foot))
-	fmt.Print("\x1b[H" + strings.Join(screen, "\x1b[K\r\n") + "\x1b[K\x1b[J")
-	return scroll
 }

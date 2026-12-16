@@ -3,14 +3,16 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
 func newHistory(lines ...string) *history {
-	h := &history{done: map[string]bool{}}
+	h := &history{}
 	for _, l := range lines {
 		h.add([]byte(l))
 	}
@@ -80,8 +82,8 @@ func TestToolLabel(t *testing.T) {
 
 func checkTasks(t *testing.T, h *history, done, total int) {
 	t.Helper()
-	if len(h.done) != done || h.Total != total {
-		t.Errorf("tâches = %d/%d, attendu %d/%d", len(h.done), h.Total, done, total)
+	if d, n := h.progress(); d != done || n != total {
+		t.Errorf("tâches = %d/%d, attendu %d/%d", d, n, done, total)
 	}
 }
 
@@ -122,7 +124,7 @@ func TestReaderIncremental(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
 	r := &Reader{logs: map[string]*history{}}
-	if got := r.Read("s1"); got != (Activity{}) {
+	if got := r.Read("s1"); !reflect.DeepEqual(got, Activity{}) {
 		t.Errorf("sans historique : %+v", got)
 	}
 	project := filepath.Join(dir, "projects", "p")
@@ -212,4 +214,41 @@ func TestListSessionsErrors(t *testing.T) {
 	check("illisible")
 	t.Setenv("PATH", t.TempDir())
 	check("introuvable")
+}
+
+func TestAddDetails(t *testing.T) {
+	h := newHistory(
+		`{"type":"ai-title","aiTitle":"Refonte du panier"}`,
+		`{"type":"permission-mode","permissionMode":"auto"}`,
+		`{"type":"user","gitBranch":"feat/panier","version":"2.1.0","message":{"content":"vas-y"}}`,
+		`{"type":"assistant","effort":"medium","message":{"model":"claude-opus-5-5","usage":{"input_tokens":1,"cache_creation_input_tokens":20,"cache_read_input_tokens":300,"output_tokens":4000},"content":[{"type":"text","text":"C'est\nfait"}]}}`,
+		`{"type":"assistant","effort":3,"message":{"model":"<synthetic>","content":[]}}`,
+	)
+	want := Activity{Prompt: "vas-y", Reply: "C'est fait", Title: "Refonte du panier", Branch: "feat/panier",
+		Model: "claude-opus-5-5", Effort: "medium", Mode: "auto", Version: "2.1.0", Context: 4321}
+	if !reflect.DeepEqual(h.Activity, want) {
+		t.Errorf("Activity = %+v\nattendu    %+v", h.Activity, want)
+	}
+}
+
+func TestTaskNumberFromResult(t *testing.T) {
+	h := newHistory(
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"u1","name":"TaskCreate","input":{"subject":"Écrire"}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"u1","content":"Task #7 created successfully: Écrire"}]}}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"u2","name":"TaskUpdate","input":{"taskId":"7","status":"completed"}}]}}`,
+	)
+	checkTasks(t, h, 1, 1)
+	if h.Tasks[0].Name != "Écrire" {
+		t.Errorf("tâche = %+v", h.Tasks[0])
+	}
+}
+
+func TestToolsKeepsLast(t *testing.T) {
+	h := newHistory()
+	for i := range maxTools + 3 {
+		h.tool("Outil"+strconv.Itoa(i), nil)
+	}
+	if len(h.Tools) != maxTools || h.Tools[0] != "Outil3" {
+		t.Errorf("Tools = %v", h.Tools)
+	}
 }

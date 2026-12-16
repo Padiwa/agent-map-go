@@ -100,7 +100,7 @@ func sample() []Session {
 	return []Session{
 		{Name: "repos", Project: "/x/boutique", Status: "idle", StartedAt: 1000},
 		{Name: "occupee", Project: "/x/boutique", Status: "busy", StartedAt: 3000,
-			Activity: Activity{Prompt: strings.Repeat("très long ", 20), Tool: "Edit panier.go", Done: 1, Total: 2}},
+			Activity: Activity{Prompt: strings.Repeat("très long ", 20), Tool: "Edit panier.go", Tasks: []Task{{Status: "completed"}, {Status: "pending"}}}},
 		{Name: "bloquee", Project: "/x/boutique", Status: "waiting", StartedAt: 4000},
 		{Name: "occupee-avant", Project: "/x/boutique", Status: "busy", StartedAt: 2000},
 		{Name: "日本語", Project: "/y/blog", Status: "idle"},
@@ -108,7 +108,7 @@ func sample() []Session {
 }
 
 func TestDrawOrder(t *testing.T) {
-	text := ansi.ReplaceAllString(strings.Join(draw(sample(), 120, false, "*"), "\n"), "")
+	text := ansi.ReplaceAllString(strings.Join(draw(sample(), 120, false, "*", "").lines, "\n"), "")
 	pos := -1
 	for _, want := range []string{"● bloquee", "* occupee-avant", "* occupee ", "████░░░░ 1/2  → Edit panier.go", "✓ repos", "✓ 日本語"} {
 		i := strings.Index(text, want)
@@ -125,7 +125,7 @@ func TestDrawOrder(t *testing.T) {
 }
 
 func TestDrawCompact(t *testing.T) {
-	text := strings.Join(draw(sample(), 120, true, "*"), "\n")
+	text := strings.Join(draw(sample(), 120, true, "*", "").lines, "\n")
 	if strings.Contains(text, "«") || strings.Contains(text, "Edit") {
 		t.Errorf("le mode compact ne doit pas afficher les détails :\n%s", text)
 	}
@@ -136,7 +136,7 @@ func TestDrawFitsWindow(t *testing.T) {
 	for _, cols := range []int{60, 80, 120, 200} {
 		for _, compact := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/%v", cols, compact), func(t *testing.T) {
-				for _, l := range draw(sample(), cols, compact, "*") {
+				for _, l := range draw(sample(), cols, compact, "*", "").lines {
 					if w := width(ansi.ReplaceAllString(l, "")); w > cols {
 						t.Errorf("largeur %d > %d : %q", w, cols, l)
 					}

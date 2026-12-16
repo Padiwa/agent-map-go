@@ -48,8 +48,15 @@ claude-map-go
 
 | Touche | Action |
 |---|---|
-| `↑` / `↓` | défiler quand la carte dépasse l'écran |
+| clic sur une session | ouvrir sa fiche |
+| `Tab` / `Maj+Tab`, puis `Entrée` | choisir une session au clavier, puis ouvrir sa fiche |
+| `Échap` | revenir à la carte |
+| `↑` / `↓` ou molette | défiler |
 | `q` ou `Ctrl+C` | quitter |
+
+La fiche d'une session montre son dossier, sa branche, son modèle, la taille de son contexte, la dernière demande, la dernière réponse, ses tâches et ses derniers outils. Elle affiche donc des extraits de conversation : attention aux partages d'écran.
+
+Pour sélectionner du texte, maintiens `Maj` pendant la sélection (selon le terminal), car la souris est captée par le programme.
 
 ## Fonctionnement
 
