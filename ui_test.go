@@ -145,7 +145,7 @@ func TestArrows(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	u := testUI()
 	u.open("repos")
-	u.update(snapshot{err: errors.New("panne")})
+	u.update(snapshot{list: u.list, err: errors.New("panne")})
 	if !u.opened || !strings.Contains(plain(u.screen(120, 40)), "⚠ panne") {
 		t.Error("une erreur doit garder la fiche et s'afficher")
 	}
@@ -180,7 +180,7 @@ func TestDetail(t *testing.T) {
 			Model: "claude-opus-5-5", Effort: "medium", Context: 84200, Tools: []string{"Edit panier.go"},
 			Tasks: []Task{{Name: "Isoler", Status: "completed"}, {Name: "Tester", Status: "in_progress"}}}}
 	text := plain(detail(s, 80, "*"))
-	for _, want := range []string{"* panier  travaille", "opus-5-5 · effort medium", "84k tokens", "interactive · PID 42",
+	for _, want := range []string{"*  claude  panier  travaille", "opus-5-5 · effort medium", "84k tokens", "interactive · PID 42",
 		"Je regarde", "Tâches 1/2", "✓ Isoler", "▶ Tester", "→ Edit panier.go"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q absent de :\n%s", want, text)

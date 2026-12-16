@@ -1,4 +1,4 @@
-module github.com/Padiwa/claude-map-go
+module github.com/Padiwa/agent-map-go
 
 go 1.22
 

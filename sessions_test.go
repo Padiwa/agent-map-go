@@ -213,7 +213,7 @@ func TestListSessionsErrors(t *testing.T) {
 	fakeClaude(t, "echo 'pas du JSON'")
 	check("illisible")
 	t.Setenv("PATH", t.TempDir())
-	check("introuvable")
+	check("aucun agent trouvé")
 }
 
 func TestAddDetails(t *testing.T) {

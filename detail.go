@@ -82,7 +82,7 @@ func detail(s Session, cols int, spin string) []string {
 	if !a.Last.IsZero() && l.kind != busy {
 		state += " · " + ago(a.Last)
 	}
-	lines := []string{fit(cols, sg(" "+l.icon+" ", l.color), sg(s.title(), bold), sg("  "+state, l.color)), ""}
+	lines := []string{fit(cols, sg(" "+l.icon+" ", l.color), badge(s), sg(" "+s.title(), nameStyle(l)), sg("  "+state, l.color)), ""}
 	row := func(label, text string) {
 		for i, t := range wrap(text, cols-labelWidth-1) {
 			if i > 0 {
@@ -97,7 +97,10 @@ func detail(s Session, cols int, spin string) []string {
 		}
 	}
 
-	row("Titre", a.Title)
+	row("Agent", strings.TrimSpace(agentName(s.Agent)+" "+a.Version))
+	if a.Title != s.Name {
+		row("Titre", a.Title)
+	}
 	row("Dossier", shortPath(s.Cwd))
 	row("Branche", a.Branch)
 	row("Modèle", join(strings.TrimPrefix(a.Model, "claude-"), prefixed("effort ", a.Effort), prefixed("mode ", a.Mode)))
@@ -109,7 +112,7 @@ func detail(s Session, cols int, spin string) []string {
 	if s.PID > 0 {
 		pid = fmt.Sprintf("PID %d", s.PID)
 	}
-	row("Session", join(kinds[s.Kind], started, pid, prefixed("Claude Code ", a.Version)))
+	row("Session", join(kinds[s.Kind], started, pid))
 	row("ID", clean(s.key()))
 	gap()
 	row("Demande", a.Prompt)

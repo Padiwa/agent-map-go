@@ -113,6 +113,7 @@ const (
 	failed
 	busy
 	idle
+	closed
 )
 
 type look struct {
@@ -128,6 +129,14 @@ var waitLabels = map[string]string{
 }
 
 func lookOf(s Session, spin string) look {
+	l := stateOf(s, spin)
+	if s.Estimated {
+		l.label += " ?"
+	}
+	return l
+}
+
+func stateOf(s Session, spin string) look {
 	switch {
 	case s.State == "failed":
 		return look{failed, "✗", red, "échec"}
@@ -139,6 +148,12 @@ func lookOf(s Session, spin string) look {
 		return look{waiting, "●", yellow, label}
 	case s.Status == "busy" || s.State == "working":
 		return look{busy, spin, cyan, "travaille"}
+	case s.Status == "closed":
+		return look{closed, "◌", gray, "fermée"}
+	case s.Status == "new":
+		return look{idle, "○", gray, "ouverte, rien demandé pour l'instant"}
+	case s.Status == "unknown":
+		return look{idle, "○", gray, "ouverte (installe sqlite3 pour voir les détails)"}
 	case s.State == "stopped":
 		return look{idle, "■", gray, "arrêtée"}
 	}
@@ -146,7 +161,7 @@ func lookOf(s Session, spin string) look {
 }
 
 func header(list []Session) []seg {
-	var n [4]int
+	var n [5]int
 	for _, s := range list {
 		n[lookOf(s, "").kind]++
 	}
@@ -157,9 +172,39 @@ func header(list []Session) []seg {
 	h := []seg{sg(fmt.Sprintf(" %d à débloquer ", n[waiting]), color, bold),
 		sg(fmt.Sprintf("  %d en cours ", n[busy]), cyan), sg(fmt.Sprintf("  %d au repos ", n[idle]), green)}
 	if n[failed] > 0 {
-		h = append(h, sg(fmt.Sprintf("  %d en échec", n[failed]), red))
+		h = append(h, sg(fmt.Sprintf("  %d en échec ", n[failed]), red))
+	}
+	if n[closed] > 0 {
+		word := "fermées"
+		if n[closed] == 1 {
+			word = "fermée"
+		}
+		h = append(h, sg(fmt.Sprintf("  %d %s", n[closed], word), gray))
 	}
 	return h
+}
+
+// Couleurs des agents, dans la palette de 256 : elles évitent celles des états.
+var agentColors = map[string]string{"claude": "38;5;173", "pi": "38;5;141", "opencode": "38;5;75"}
+
+// badge est l'étiquette de l'agent : pleine si la session est ouverte.
+func badge(s Session) seg {
+	agent := s.Agent
+	if agent == "" {
+		agent = "claude"
+	}
+	if s.Status == "closed" {
+		return sg(" "+agent+" ", agentColors[agent])
+	}
+	return sg(" "+agent+" ", agentColors[agent], inverse)
+}
+
+// nameStyle met en avant les sessions ouvertes et grise les autres.
+func nameStyle(l look) string {
+	if l.kind == closed {
+		return gray
+	}
+	return bold
 }
 
 // ---------- carte ----------
@@ -219,30 +264,43 @@ func branch(label string, labelWidth int, kids []node, color string, gap bool) n
 	return node{lines, owners, mid}
 }
 
-func leaf(s Session, l look, room int, compact, selected bool) node {
+func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	a := s.Activity
 	label := l.label
 	if !a.Last.IsZero() && l.kind != busy {
 		label += " · " + ago(a.Last)
 	}
-	name := sg(s.title(), bold)
-	if selected {
-		name = sg(" "+s.title()+" ", bold, inverse)
+	head := []seg{sg(l.icon+" ", l.color)}
+	used := width(l.icon) + 1
+	if tag {
+		b := badge(s)
+		head, used = append(head, b, sg(" ")), used+width(b.text)+1
 	}
-	lines := []string{fit(room, sg(l.icon+" ", l.color), name, sg("  "+label, l.color))}
+	// Un titre trop long est raccourci, pour garder l'état visible.
+	title := cut(s.title(), max(12, room-used-width(label)-4))
+	name := sg(title, nameStyle(l))
+	if selected {
+		name = sg(" "+title+" ", bold, inverse)
+	}
+	lines := []string{fit(room, append(head, name, sg("  "+label, l.color))...)}
 	if compact {
 		return node{lines, []string{s.key()}, 0}
 	}
+	var promptStyle []string
+	doneColor := green
+	if l.kind == closed {
+		promptStyle, doneColor = []string{gray}, gray
+	}
 	if a.Prompt != "" {
-		lines = append(lines, fit(room, sg("  « "+cut(a.Prompt, min(70, room-6))+" »")))
+		lines = append(lines, fit(room, sg("  « "+cut(a.Prompt, min(70, room-6))+" »", promptStyle...)))
 	}
 	var detail []seg
 	if done, total := a.progress(); total > 0 {
 		full := (done*16 + total) / (2 * total) // arrondi sur 8 cases
-		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), green),
+		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), doneColor),
 			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", done, total)))
 	}
-	if a.Tool != "" && l.kind != idle {
+	if a.Tool != "" && l.kind < idle {
 		detail = append(detail, sg("  → "+a.Tool, gray))
 	}
 	if len(detail) > 0 {
@@ -272,7 +330,12 @@ func draw(list []Session, cols int, compact bool, spin, selected string) drawing
 		}
 		groups[s.Project] = append(groups[s.Project], s)
 	}
-	const root = " Claude Code "
+	// Avec plusieurs agents, on précise lequel fait tourner chaque session.
+	tag := slices.ContainsFunc(list, func(s Session) bool { return s.Agent != list[0].Agent })
+	root := " Agents "
+	if len(list) > 0 && !tag {
+		root = " " + agentName(list[0].Agent) + " "
+	}
 	room := max(16, cols-width(root)-nameW-13)
 	var kids []node
 	for i, p := range order {
@@ -281,11 +344,14 @@ func draw(list []Session, cols int, compact bool, spin, selected string) drawing
 			if d := lookOf(x, "").kind - lookOf(y, "").kind; d != 0 {
 				return d
 			}
+			if x.Status == "closed" { // la plus récente d'abord
+				return y.Activity.Last.Compare(x.Activity.Last)
+			}
 			return int(x.StartedAt/1000 - y.StartedAt/1000)
 		})
 		var leaves []node
 		for _, s := range g {
-			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected))
+			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected, tag))
 		}
 		n := nameOf(p)
 		label := paint(" "+n+strings.Repeat(" ", nameW-width(n)+1), bold, inverse, color)
