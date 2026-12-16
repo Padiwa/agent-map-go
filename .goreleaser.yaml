@@ -1,0 +1,48 @@
+version: 2
+
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [README.md]
+
+nfpms:
+  - package_name: agent-map-go
+    formats: [archlinux]
+    homepage: https://github.com/Padiwa/agent-map-go
+    maintainer: cmsassot
+    description: Carte des sessions Claude Code, pi et opencode dans le terminal
+    bindir: /usr/bin
+    archlinux:
+      packager: cmsassot
+    contents:
+      - src: README.md
+        dst: /usr/share/doc/agent-map-go/README.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  groups:
+    - title: Nouveautés
+      regexp: '^.*?feat(\(.+\))?!?:.+$'
+      order: 0
+    - title: Corrections
+      regexp: '^.*?fix(\(.+\))?!?:.+$'
+      order: 1
+    - title: Autres
+      order: 2
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:", "^ci:"]

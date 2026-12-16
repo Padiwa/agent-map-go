@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -30,7 +31,12 @@ func main() {
 		keep, err = parseAge(s)
 		return err
 	})
+	showVersion := flag.Bool("version", false, "affiche la version puis quitte")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("agent-map-go", currentVersion())
+		return
+	}
 	enableANSI()
 	src := newSources(keep)
 	out := int(os.Stdout.Fd())
@@ -55,6 +61,20 @@ func main() {
 		return
 	}
 	live(src, *all, out)
+}
+
+// version est remplie à la compilation des releases.
+var version string
+
+func currentVersion() string {
+	if version != "" {
+		return version
+	}
+	// « go install …@v1.2.3 » enregistre la version dans le binaire.
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
 }
 
 // parseAge accepte les durées de Go (30m, 12h) et les jours (7d ou 7j).
