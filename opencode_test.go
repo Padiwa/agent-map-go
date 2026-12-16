@@ -157,6 +157,11 @@ func TestOpencodeClosed(t *testing.T) {
 			t.Errorf("sessions = %+v, %v", list, err)
 		}
 	}
+	runSQL(t, o, fmt.Sprintf("update session set time_updated = %d where id = 's1'", now.UnixMilli()))
+	o.stamp = ""
+	if _, err := o.sessions(); err != nil || len(o.closed) != 1 {
+		t.Errorf("l'ancienne version de la session doit être oubliée : %d en mémoire, %v", len(o.closed), err)
+	}
 }
 
 func TestOpencodeErrors(t *testing.T) {

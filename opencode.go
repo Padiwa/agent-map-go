@@ -63,6 +63,7 @@ func (o *opencodeSource) sessions() ([]Session, error) {
 		}
 		return list, nil
 	}
+	shown := map[string]Session{} // sessions fermées encore affichées
 	list := openSessions("opencode", procs, procsErr, o.records, o.keep, func(r record, closed bool) Session {
 		cache, key := o.read, r.id
 		if closed {
@@ -73,12 +74,16 @@ func (o *opencodeSource) sessions() ([]Session, error) {
 			var e error
 			if s, e = o.session(r); e != nil {
 				err = e
-			} else {
-				cache[key] = s
+				return s
 			}
+			cache[key] = s
+		}
+		if closed {
+			shown[key] = s
 		}
 		return s
 	})
+	o.closed = shown
 	return list, err
 }
 
