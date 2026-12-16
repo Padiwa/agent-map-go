@@ -93,51 +93,91 @@ func (u *ui) handle(e event) bool {
 			e = event{action: typed, char: ' '}
 		}
 	}
-	if u.form != nil {
-		cmd, closed := u.form.handle(e)
-		if closed {
-			u.form = nil
-		}
-		if cmd != nil {
-			u.request = cmd
-			u.say("lancement de l'agent…", nil)
-		}
+	switch {
+	case u.form != nil:
+		u.fill(e)
 		return false
-	}
-	if q := u.ask; q != nil {
-		if u.ask = nil; e.action == enter {
-			u.request = &q.cmd
-		}
+	case u.ask != nil:
+		u.answer(e)
 		return false
 	}
 	u.notice = ""
+	switch e.action {
+	case typed:
+		return u.press(e.char)
+	case click:
+		u.click(e.x, e.y)
+	default:
+		u.navigate(e.action)
+	}
+	return false
+}
+
+// fill transmet une touche à la saisie d'un nouvel agent.
+func (u *ui) fill(e event) {
+	cmd, closed := u.form.handle(e)
+	if closed {
+		u.form = nil
+	}
+	if cmd != nil {
+		u.request = cmd
+		u.say("lancement de l'agent…", nil)
+	}
+}
+
+// answer traite la réponse à une demande de confirmation.
+func (u *ui) answer(e event) {
+	if e.action == enter {
+		u.request = &u.ask.cmd
+	}
+	u.ask = nil
+}
+
+// press applique une lettre et indique s'il faut quitter.
+func (u *ui) press(char rune) bool {
+	switch char {
+	case 'q':
+		return true
+	case 'o':
+		u.openAgent()
+	case 'x':
+		u.stopAgent()
+	case 'n':
+		u.newAgent()
+	case 'v':
+		if !u.opened {
+			u.view(!u.asList)
+		}
+	case 's':
+		if !u.opened {
+			u.order = (u.order + 1) % sorting(len(sortLabels))
+			u.follow, u.scroll = true, 0
+			u.say("tri par "+sortLabels[u.order], nil)
+		}
+	}
+	return false
+}
+
+func (u *ui) click(x, y int) {
+	if y == 1 && u.tabs > 0 && x >= u.tabs && x < u.tabs+width(treeTab+listTab) {
+		u.opened = false
+		u.view(x >= u.tabs+width(treeTab))
+		return
+	}
+	row := y - 1 - top
+	line := row + u.scroll
+	if !u.opened && row >= 0 && row < u.space && line < len(u.shown.owners) && x > u.shown.left {
+		u.open(u.shown.owners[line])
+	}
+}
+
+func (u *ui) navigate(a action) {
 	scroll, step := &u.scroll, u.move // sur la carte, les flèches changent de session
 	if u.opened {
 		scroll = &u.detailScroll
 		step = func(n int) { *scroll += n }
 	}
-	switch e.action {
-	case typed:
-		switch e.char {
-		case 'q':
-			return true
-		case 'o':
-			u.openAgent()
-		case 'x':
-			u.stopAgent()
-		case 'n':
-			u.newAgent()
-		case 'v':
-			if !u.opened {
-				u.view(!u.asList)
-			}
-		case 's':
-			if !u.opened {
-				u.order = (u.order + 1) % sorting(len(sortLabels))
-				u.follow, u.scroll = true, 0
-				u.say("tri par "+sortLabels[u.order], nil)
-			}
-		}
+	switch a {
 	case up:
 		step(-1)
 	case down:
@@ -162,24 +202,21 @@ func (u *ui) handle(e event) bool {
 		if !u.opened {
 			u.open(u.selected)
 		}
-	case click:
-		if e.y == 1 && u.tabs > 0 && e.x >= u.tabs && e.x < u.tabs+width(treeTab+listTab) {
-			u.opened = false
-			u.view(e.x >= u.tabs+width(treeTab))
-			return false
-		}
-		row, line := e.y-1-top, e.y-1-top+u.scroll
-		if !u.opened && row >= 0 && row < u.space && line < len(u.shown.owners) && e.x > u.shown.left {
-			u.open(u.shown.owners[line])
-		}
 	}
-	return false
 }
 
-func (u *ui) openAgent() {
+// chosen donne la session choisie, ou rappelle comment en choisir une.
+func (u *ui) chosen() (Session, bool) {
 	s, ok := u.current()
 	if !ok {
 		u.say("choisis d'abord une session avec ↑↓", nil)
+	}
+	return s, ok
+}
+
+func (u *ui) openAgent() {
+	s, ok := u.chosen()
+	if !ok {
 		return
 	}
 	c, err := openCommand(s)
@@ -194,9 +231,8 @@ func (u *ui) openAgent() {
 }
 
 func (u *ui) stopAgent() {
-	s, ok := u.current()
+	s, ok := u.chosen()
 	if !ok {
-		u.say("choisis d'abord une session avec ↑↓", nil)
 		return
 	}
 	c, err := stopCommand(s)
