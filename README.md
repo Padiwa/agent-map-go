@@ -24,6 +24,24 @@ Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code), [pi
 
 Quand plusieurs agents sont présents, chaque session porte l'étiquette colorée du sien : `claude`, `pi` ou `opencode`. Les sessions fermées sont en gris.
 
+Deux vues sont disponibles : l'arbre ci-dessus, et une liste d'une ligne par session, où ce qui t'attend est en haut :
+
+```text
+ 1 à débloquer   1 en cours   1 au repos   1 fermée    arbre  liste
+
+ À DÉBLOQUER
+ ●  boutique   claude     api-auth        attend une autorisation                  2 min
+
+ EN COURS
+ ▶? boutique   pi         refonte-panier  █████░░░ 3/5 → edit panier.go
+
+ AU REPOS
+ ✓? blog       opencode   articles        « Corrige les fautes du dernier… »       5 min
+
+ FERMÉES
+ ◌  blog       opencode   theme           « Change les couleurs du site »            3 j
+```
+
 Les sessions sont regroupées par dépôt git, et les worktrees créés par Claude sont rattachés à leur projet. La carte ne modifie jamais une session d'elle-même : seules les touches `o`, `n` et `x` agissent sur les agents.
 
 ## Installation
@@ -77,7 +95,8 @@ L'aide intégrée (`agent-map-go --help`) est en anglais.
 | `o` | ouvrir la session choisie dans le terminal |
 | `n` | lancer un nouvel agent Claude Code en arrière-plan |
 | `x` | arrêter la session d'arrière-plan choisie, après confirmation |
-| `s` | changer le tri : état (par défaut), nom de projet, dernière activité |
+| `v`, ou clic sur « arbre » ou « liste » en haut | changer de vue |
+| `s` | changer le tri : état (par défaut), nom de projet, dernière activité ; la liste n'est groupée par état qu'avec le premier |
 | `q` ou `Ctrl+C` | quitter |
 
 La fiche d'une session montre son dossier, sa branche, son modèle, la taille de son contexte, la dernière demande, la dernière réponse, ses tâches et ses derniers outils. Elle affiche donc des extraits de conversation : attention aux partages d'écran.

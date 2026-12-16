@@ -26,6 +26,24 @@ The interface is in French, except `--help`, which is in English. The counters a
 
 When several agents are present, each session carries the colored label of its own: `claude`, `pi` or `opencode`. Closed sessions are shown in gray.
 
+Two views are available: the tree above, and a list with one line per session, where whatever is waiting for you comes first:
+
+```text
+ 1 à débloquer   1 en cours   1 au repos   1 fermée    arbre  liste
+
+ À DÉBLOQUER
+ ●  boutique   claude     api-auth        attend une autorisation                  2 min
+
+ EN COURS
+ ▶? boutique   pi         refonte-panier  █████░░░ 3/5 → edit panier.go
+
+ AU REPOS
+ ✓? blog       opencode   articles        « Corrige les fautes du dernier… »       5 min
+
+ FERMÉES
+ ◌  blog       opencode   theme           « Change les couleurs du site »            3 j
+```
+
 Sessions are grouped by git repository, and worktrees created by Claude are attached to their project. The map never modifies a session by itself: only the `o`, `n` and `x` keys act on agents.
 
 ## Installation
@@ -77,7 +95,8 @@ agent-map-go
 | `o` | open the selected session in the terminal |
 | `n` | start a new Claude Code agent in the background |
 | `x` | stop the selected background session, after confirmation |
-| `s` | change the sort order: status (default), project name, last activity |
+| `v`, or click "arbre" (tree) or "liste" (list) at the top | switch view |
+| `s` | change the sort order: status (default), project name, last activity; the list is only grouped by status with the first one |
 | `q` or `Ctrl+C` | quit |
 
 A session's details show its folder, branch, model, context size, last prompt, last reply, tasks and latest tools. This includes excerpts from your conversations, so be careful when sharing your screen.
