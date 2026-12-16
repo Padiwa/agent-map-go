@@ -6,14 +6,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
-
-// piRecent borne les sessions affichées quand on ne peut pas voir les processus.
-const piRecent = 30 * time.Minute
 
 // piSource lit les sessions de pi (https://pi.dev/docs/latest/session-format).
 // pi n'annonce pas ses sessions ouvertes : on part des processus « pi » et on
@@ -53,15 +49,9 @@ func (p *piSource) installed() bool {
 	return err == nil
 }
 
-type piFile struct {
-	path     string
-	modified time.Time
-	header   piHeader
-}
-
-// files liste les sessions enregistrées, de la plus récente à la plus ancienne.
-func (p *piSource) files() []piFile {
-	var files []piFile
+// files liste les sessions enregistrées.
+func (p *piSource) files() []record {
+	var files []record
 	for _, pattern := range []string{"*.jsonl", filepath.Join("*", "*.jsonl")} {
 		paths, _ := filepath.Glob(filepath.Join(p.dir, pattern))
 		for _, path := range paths {
@@ -76,10 +66,9 @@ func (p *piSource) files() []piFile {
 				}
 				p.headers[path] = h
 			}
-			files = append(files, piFile{path, info.ModTime(), h})
+			files = append(files, record{id: h.ID, path: path, cwd: h.Cwd, started: h.Timestamp, modified: info.ModTime()})
 		}
 	}
-	slices.SortStableFunc(files, func(a, b piFile) int { return b.modified.Compare(a.modified) })
 	return files
 }
 
@@ -101,55 +90,23 @@ func (p *piSource) sessions() []Session {
 	if err == nil && len(procs) == 0 {
 		return nil
 	}
-	files := p.files()
-	var list []Session
-	if err != nil { // processus invisibles sur ce système
-		for _, f := range files {
-			if time.Since(f.modified) < piRecent {
-				list = append(list, p.session(f))
-			}
-		}
-		return list
-	}
-	perDir := map[string]int{}
-	for _, proc := range procs {
-		perDir[proc.cwd]++
-	}
-	used := map[string]bool{}
-	slices.SortFunc(procs, func(a, b process) int { return b.started.Compare(a.started) })
-	for _, proc := range procs {
-		i := slices.IndexFunc(files, func(f piFile) bool {
-			return f.header.Cwd == proc.cwd && !used[f.path] && f.modified.After(proc.started.Add(-2*time.Second))
-		})
-		if i < 0 { // rien d'enregistré depuis l'ouverture
-			list = append(list, Session{ID: "pi-" + strconv.Itoa(proc.pid), Name: "nouvelle session", Agent: "pi",
-				Cwd: proc.cwd, PID: proc.pid, StartedAt: proc.started.UnixMilli(), Status: "new"})
-			continue
-		}
-		used[files[i].path] = true
-		s := p.session(files[i])
-		if perDir[proc.cwd] == 1 { // sinon on ne sait pas quel processus a quelle session
-			s.PID = proc.pid
-		}
-		list = append(list, s)
-	}
-	return list
+	return openSessions("pi", procs, err, p.files(), p.session)
 }
 
-func (p *piSource) session(f piFile) Session {
+func (p *piSource) session(f record) Session {
 	h := p.logs[f.path]
 	if h == nil {
 		h = &piHistory{tail: tail{file: f.path}}
 		p.logs[f.path] = h
 	}
 	h.each(h.add)
-	s := Session{SessionID: f.header.ID, Name: h.Title, Agent: "pi", Cwd: f.header.Cwd, Estimated: true,
-		StartedAt: f.header.Timestamp.UnixMilli(), Status: h.status(), Activity: h.snapshot()}
+	s := Session{SessionID: f.id, Name: h.Title, Agent: "pi", Cwd: f.cwd, Estimated: true,
+		StartedAt: f.started.UnixMilli(), Status: h.status(), Activity: h.snapshot()}
 	if h.failed {
 		s.State = "failed"
 	}
 	if s.Name == "" {
-		s.Name = "session " + f.header.ID[max(0, len(f.header.ID)-4):]
+		s.Name = "session " + f.id[max(0, len(f.id)-4):]
 	}
 	return s
 }

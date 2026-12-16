@@ -149,6 +149,8 @@ func stateOf(s Session, spin string) look {
 		return look{busy, spin, cyan, "travaille"}
 	case s.Status == "new":
 		return look{idle, "○", gray, "ouverte, rien demandé pour l'instant"}
+	case s.Status == "unknown":
+		return look{idle, "○", gray, "ouverte (installe sqlite3 pour voir les détails)"}
 	case s.State == "stopped":
 		return look{idle, "■", gray, "arrêtée"}
 	}

@@ -98,7 +98,9 @@ func detail(s Session, cols int, spin string) []string {
 	}
 
 	row("Agent", strings.TrimSpace(agentName(s.Agent)+" "+a.Version))
-	row("Titre", a.Title)
+	if a.Title != s.Name {
+		row("Titre", a.Title)
+	}
 	row("Dossier", shortPath(s.Cwd))
 	row("Branche", a.Branch)
 	row("Modèle", join(strings.TrimPrefix(a.Model, "claude-"), prefixed("effort ", a.Effort), prefixed("mode ", a.Mode)))

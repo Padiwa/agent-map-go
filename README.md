@@ -1,6 +1,6 @@
 # claude-map
 
-Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code) et [pi](https://pi.dev), dans le terminal : d'un coup d'œil, celles qui attendent une réponse, celles qui travaillent et celles qui ont fini.
+Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code), [pi](https://pi.dev) et [opencode](https://opencode.ai), dans le terminal : d'un coup d'œil, celles qui attendent une réponse, celles qui travaillent et celles qui ont fini.
 
 ```text
  1 à débloquer   1 en cours   1 au repos
@@ -21,7 +21,7 @@ Les sessions sont regroupées par dépôt git, et les worktrees créés par Clau
 
 ## Installation
 
-Prérequis : Go 1.22 ou plus, et au moins un des deux agents. Pour Claude Code, la commande `claude` doit être dans le `PATH`, dans une version qui prend en charge `claude agents --json` (sinon : `claude update`).
+Prérequis : Go 1.22 ou plus, et au moins un des trois agents. Pour Claude Code, la commande `claude` doit être dans le `PATH`, dans une version qui prend en charge `claude agents --json` (sinon : `claude update`). Pour opencode, il faut la commande `sqlite3` (3.33 ou plus).
 
 ```sh
 go install github.com/Padiwa/claude-map-go@latest
@@ -71,3 +71,9 @@ Le format de ces historiques n'est pas documenté : s'il change, ces détails pe
 pi n'annonce pas ses sessions ouvertes. Sous Linux, elles sont retrouvées à partir des processus `pi` et de leur dossier ; ailleurs, la carte montre les sessions modifiées depuis moins de 30 minutes. Les détails viennent de `~/.pi/agent/sessions` (ou de `$PI_CODING_AGENT_SESSION_DIR`, ou de `$PI_CODING_AGENT_DIR/sessions`).
 
 L'état est déduit du dernier message enregistré, d'où le « ? » qui le suit. Une demande d'autorisation venant d'une extension n'est pas visible : la session apparaît alors comme « travaille ? ».
+
+### opencode
+
+Comme pour pi, les sessions ouvertes sont déduites des processus et l'état est suivi d'un « ? ». Les détails viennent de la base `~/.local/share/opencode/opencode.db` (ou `$XDG_DATA_HOME/opencode/opencode.db`), lue avec `sqlite3` en lecture seule et seulement quand elle change. Sans `sqlite3`, les sessions apparaissent sans détails.
+
+Les demandes d'autorisation ne sont pas reconnues, et les sessions lancées depuis `opencode serve` ou `opencode web` ne sont pas affichées.

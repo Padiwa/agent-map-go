@@ -99,9 +99,9 @@ func TestPiMatchesProcesses(t *testing.T) {
 	now := time.Now()
 	ago := func(m int) time.Time { return now.Add(-time.Duration(m) * time.Minute) }
 	p := piDir(t, []process{
-		{1, "/seul", ago(60)},
-		{2, "/double", ago(60)}, {3, "/double", ago(20)},
-		{4, "/neuf", ago(1)},
+		{1, "/seul", ago(60), nil},
+		{2, "/double", ago(60), nil}, {3, "/double", ago(20), nil},
+		{4, "/neuf", ago(1), nil},
 	}, nil, now, map[string]time.Duration{
 		"seul:s-recent": time.Minute, "seul:s-ancien": 5 * time.Minute,
 		"double:d1": time.Minute, "double:d2": 30 * time.Minute,
@@ -139,7 +139,8 @@ func TestSources(t *testing.T) {
 	fakeClaude(t, `echo '[{"sessionId":"c1","name":"un","cwd":"/a","status":"idle"}]'`)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	src := newSources()
-	src.pi = piDir(t, []process{{1, "/a", time.Now().Add(-time.Hour)}}, nil, time.Now(), map[string]time.Duration{"a:p1": time.Minute})
+	src.opencode.db = filepath.Join(t.TempDir(), "absente.db")
+	src.pi = piDir(t, []process{{1, "/a", time.Now().Add(-time.Hour), nil}}, nil, time.Now(), map[string]time.Duration{"a:p1": time.Minute})
 	s := src.load(false)
 	if s.err != nil || len(s.list) != 2 || s.list[0].Agent != "claude" || s.list[1].Agent != "pi" {
 		t.Fatalf("load = %+v", s)

@@ -28,7 +28,7 @@ type Session struct {
 	Kind       string `json:"kind"`
 	PID        int    `json:"pid"`
 
-	Agent     string   `json:"-"` // « claude », « pi »…
+	Agent     string   `json:"-"` // « claude », « pi » ou « opencode »
 	Estimated bool     `json:"-"` // état déduit des fichiers, pas fourni par l'agent
 	Project   string   `json:"-"`
 	Activity  Activity `json:"-"`
@@ -349,7 +349,7 @@ func (a *Activity) use(label string) {
 }
 
 func toolLabel(name string, str func(string) string) string {
-	for _, k := range []string{"file_path", "notebook_path"} {
+	for _, k := range []string{"file_path", "filePath", "notebook_path"} {
 		if p := str(k); p != "" {
 			return name + " " + clean(p[strings.LastIndexAny(p, `\/`)+1:])
 		}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ type process struct {
 	pid     int
 	cwd     string
 	started time.Time
+	args    []string
 }
 
 // findProcesses cherche les processus d'après leur nom. Elle passe par /proc,
@@ -40,7 +42,9 @@ func findProcesses(name string) ([]process, error) {
 		}
 		ticks, _ := strconv.ParseInt(fields[19], 10, 64) // 100 par seconde
 		pid, _ := strconv.Atoi(filepath.Base(d))
-		found = append(found, process{pid, cwd, boot.Add(time.Duration(ticks) * 10 * time.Millisecond)})
+		cmdline, _ := os.ReadFile(filepath.Join(d, "cmdline"))
+		args := strings.Split(strings.TrimRight(string(cmdline), "\x00"), "\x00")
+		found = append(found, process{pid, cwd, boot.Add(time.Duration(ticks) * 10 * time.Millisecond), args})
 	}
 	return found, nil
 }
@@ -57,6 +61,56 @@ func bootTime() (time.Time, error) {
 		}
 	}
 	return time.Time{}, errors.New("heure de démarrage introuvable")
+}
+
+// recent borne les sessions affichées quand on ne peut pas voir les processus.
+const recent = 30 * time.Minute
+
+// record est une session enregistrée sur le disque, ouverte ou non.
+type record struct {
+	id, path, name, cwd string
+	started, modified   time.Time
+}
+
+// openSessions retrouve les sessions ouvertes d'un agent qui ne les annonce pas :
+// pour chaque processus, la dernière session modifiée dans son dossier depuis
+// son lancement. procsErr indique que les processus sont invisibles.
+func openSessions(agent string, procs []process, procsErr error, records []record, read func(record) Session) []Session {
+	records = slices.Clone(records)
+	slices.SortStableFunc(records, func(a, b record) int { return b.modified.Compare(a.modified) })
+	var list []Session
+	if procsErr != nil {
+		for _, r := range records {
+			if time.Since(r.modified) < recent {
+				list = append(list, read(r))
+			}
+		}
+		return list
+	}
+	perDir := map[string]int{}
+	for _, p := range procs {
+		perDir[p.cwd]++
+	}
+	used := map[string]bool{}
+	procs = slices.Clone(procs)
+	slices.SortFunc(procs, func(a, b process) int { return b.started.Compare(a.started) })
+	for _, p := range procs {
+		i := slices.IndexFunc(records, func(r record) bool {
+			return r.cwd == p.cwd && !used[r.id] && r.modified.After(p.started.Add(-2*time.Second))
+		})
+		if i < 0 { // rien d'enregistré depuis l'ouverture
+			list = append(list, Session{ID: agent + "-" + strconv.Itoa(p.pid), Name: "nouvelle session", Agent: agent,
+				Cwd: p.cwd, PID: p.pid, StartedAt: p.started.UnixMilli(), Status: "new"})
+			continue
+		}
+		used[records[i].id] = true
+		s := read(records[i])
+		if perDir[p.cwd] == 1 { // sinon on ne sait pas quel processus a quelle session
+			s.PID = p.pid
+		}
+		list = append(list, s)
+	}
+	return list
 }
 
 // gitBranch lit la branche du dépôt, pour les agents qui ne l'enregistrent pas.
