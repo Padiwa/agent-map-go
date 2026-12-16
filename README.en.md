@@ -66,7 +66,7 @@ agent-map-go
 | `--once` | print the map once and exit (automatic when the output is not a terminal) |
 | `--version` | print the version and exit |
 | `--all` | include Claude Code's completed background sessions |
-| `--recent 7d` | add pi and opencode sessions closed less than 7 days ago (`30m`, `12h`, `30d`…) |
+| `--recent 7d` | add sessions closed less than 7 days ago (`30m`, `12h`, `30d`…) |
 
 | Key | Action |
 |---|---|
@@ -89,10 +89,12 @@ To select text, hold `Shift` while selecting (depending on your terminal), becau
 |---|---|---|
 | Claude Code in the background (`claude --bg`) | yes | yes |
 | Claude Code in another terminal | no | no |
-| pi or opencode, closed (shown with `--recent`) | yes | no |
+| Claude Code, pi or opencode, closed (shown with `--recent`) | yes | no |
 | pi or opencode, open | no | no |
 
 `o` hands the terminal over to the agent; the map comes back when you leave it (`Ctrl+Z` for a background Claude Code session, which keeps running).
+
+A closed session leaves the map, but its conversation is kept: run with `--recent 7d` to find it and reopen it with `o`.
 
 `n` asks for a folder, then a prompt. Claude Code must already trust this folder: if not, run `claude` there once. The agent uses your usual settings and quota.
 

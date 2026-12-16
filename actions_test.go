@@ -19,6 +19,7 @@ func TestCommands(t *testing.T) {
 		{"claude en arrière-plan", bg, "claude attach ab12", "claude stop ab12"},
 		{"claude interactive", Session{Agent: "claude", Kind: "interactive", SessionID: "s1", Status: "idle"}, "", ""},
 		{"identifiant en forme d'option", Session{Agent: "claude", Kind: "background", ID: "--all"}, "", ""},
+		{"claude fermée", Session{Agent: "claude", SessionID: "s1", Status: "closed"}, "claude --resume s1", ""},
 		{"pi fermée", Session{Agent: "pi", SessionID: "p1", Status: "closed"}, "pi --session p1", ""},
 		{"pi ouverte", Session{Agent: "pi", SessionID: "p1", Status: "idle"}, "", ""},
 		{"opencode fermée", Session{Agent: "opencode", SessionID: "ses_1", Status: "closed"}, "opencode --session ses_1", ""},

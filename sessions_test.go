@@ -252,3 +252,42 @@ func TestToolsKeepsLast(t *testing.T) {
 		t.Errorf("Tools = %v", h.Tools)
 	}
 }
+
+func TestClosedSessions(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	id := func(n string) string { return "0000000" + n + "-0000-4000-8000-000000000000" }
+	write := func(name, content string, age time.Duration) {
+		path := filepath.Join(dir, "projects", "-a", name+".jsonl")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, time.Now().Add(-age), time.Now().Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	talk := `{"type":"user","cwd":"/a","message":{"content":"Corrige"}}
+{"type":"user","cwd":"/a/sous-dossier","message":{"content":"Continue"}}
+{"type":"ai-title","aiTitle":"Correction"}
+`
+	write(id("1"), talk, time.Hour)
+	write(id("2"), talk, time.Minute)                    // encore ouverte
+	write(id("3"), talk, 48*time.Hour)                   // trop ancienne
+	write(id("4"), `{"type":"user","cwd":"/a"}`+"\n", 0) // rien demandé
+	write("agent-1", talk, 0)                            // sous-agent
+	r := &Reader{logs: map[string]*history{}}
+	open := []Session{{SessionID: id("2")}}
+	got := r.closed(open, 24*time.Hour)
+	if len(got) != 1 || got[0].SessionID != id("1") {
+		t.Fatalf("sessions fermées = %+v", got)
+	}
+	if s := got[0]; s.Cwd != "/a" || s.Name != "Correction" || s.Status != "closed" || s.Agent != "claude" || s.Activity.Prompt != "Continue" {
+		t.Errorf("session = %+v", s)
+	}
+	if got := r.closed(open, 0); got != nil {
+		t.Errorf("sans --recent : %+v", got)
+	}
+}

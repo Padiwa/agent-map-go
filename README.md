@@ -64,7 +64,7 @@ agent-map-go
 | `--once` | affiche la carte une fois puis quitte (automatique si la sortie n'est pas un terminal) |
 | `--version` | affiche la version puis quitte |
 | `--all` | inclut les sessions d'arrière-plan terminées de Claude Code |
-| `--recent 7d` | ajoute les sessions pi et opencode fermées depuis moins de 7 jours (`30m`, `12h`, `30d`…) |
+| `--recent 7d` | ajoute les sessions fermées depuis moins de 7 jours (`30m`, `12h`, `30d`…) |
 
 L'aide intégrée (`agent-map-go --help`) est en anglais.
 
@@ -89,10 +89,12 @@ Pour sélectionner du texte, maintiens `Maj` pendant la sélection (selon le ter
 |---|---|---|
 | Claude Code en arrière-plan (`claude --bg`) | oui | oui |
 | Claude Code dans un autre terminal | non | non |
-| pi ou opencode, fermée (affichée avec `--recent`) | oui | non |
+| Claude Code, pi ou opencode, fermée (affichée avec `--recent`) | oui | non |
 | pi ou opencode, ouverte | non | non |
 
 `o` laisse le terminal à l'agent ; la carte revient quand tu le quittes (`Ctrl+Z` pour une session Claude Code en arrière-plan, qui continue de tourner).
+
+Une session fermée quitte la carte, mais sa conversation est conservée : relance avec `--recent 7d` pour la retrouver et la rouvrir avec `o`.
 
 `n` demande un dossier, puis une consigne. Claude Code doit déjà faire confiance à ce dossier : sinon, lances-y `claude` une fois. L'agent utilise tes réglages et ton quota habituels.
 

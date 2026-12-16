@@ -36,6 +36,8 @@ func openCommand(s Session) (command, error) {
 		return command{name: "claude", args: []string{"attach", s.ID}, screen: true}, nil
 	case s.Status != "closed":
 		return command{}, errors.New("cette session est déjà ouverte dans un autre terminal")
+	case s.Agent == "claude" && validID(s.SessionID):
+		return command{name: "claude", args: []string{"--resume", s.SessionID}, dir: s.Cwd, screen: true}, nil
 	case s.Agent == "pi" && validID(s.SessionID):
 		return command{name: "pi", args: []string{"--session", s.SessionID}, dir: s.Cwd, screen: true}, nil
 	case s.Agent == "opencode" && validID(s.SessionID):

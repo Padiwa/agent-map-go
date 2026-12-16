@@ -28,7 +28,7 @@ func main() {
 	once := flag.Bool("once", false, "print the map once and exit")
 	all := flag.Bool("all", false, "include Claude Code's completed background sessions")
 	var keep time.Duration
-	flag.Func("recent", "add pi and opencode sessions closed less than this `duration` ago (30m, 12h, 7d...)", func(s string) (err error) {
+	flag.Func("recent", "add sessions closed less than this `duration` ago (30m, 12h, 7d...)", func(s string) (err error) {
 		keep, err = parseAge(s)
 		return err
 	})
