@@ -13,7 +13,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [README.md, README.en.md]
+    files: [LICENSE, README.md, README.en.md]
 
 nfpms:
   - package_name: agent-map-go
@@ -21,6 +21,7 @@ nfpms:
     homepage: https://github.com/Padiwa/agent-map-go
     maintainer: cmsassot
     description: Carte des sessions Claude Code, pi et opencode dans le terminal
+    license: AGPL-3.0-or-later
     bindir: /usr/bin
     archlinux:
       packager: cmsassot
@@ -29,6 +30,8 @@ nfpms:
         dst: /usr/share/doc/agent-map-go/README.md
       - src: README.en.md
         dst: /usr/share/doc/agent-map-go/README.en.md
+      - src: LICENSE
+        dst: /usr/share/licenses/agent-map-go/LICENSE
 
 checksum:
   name_template: checksums.txt

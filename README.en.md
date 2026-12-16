@@ -137,3 +137,7 @@ The status is inferred from the last saved message, hence the "?" after it (in t
 As with pi, open sessions are inferred from processes and the status is followed by a "?". Details come from the `~/.local/share/opencode/opencode.db` database (or `$XDG_DATA_HOME/opencode/opencode.db`), read with `sqlite3` in read-only mode and only when it changes. Without `sqlite3`, sessions appear without details.
 
 Permission prompts are not detected, and sessions started from `opencode serve` or `opencode web` are not shown.
+
+## License
+
+Copyright (C) 2026 cmsassot. Free software under the [GNU AGPL](LICENSE), version 3 or later (`AGPL-3.0-or-later`), provided without any warranty.

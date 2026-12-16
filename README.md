@@ -137,3 +137,7 @@ L'état est déduit du dernier message enregistré, d'où le « ? » qui le suit
 Comme pour pi, les sessions ouvertes sont déduites des processus et l'état est suivi d'un « ? ». Les détails viennent de la base `~/.local/share/opencode/opencode.db` (ou `$XDG_DATA_HOME/opencode/opencode.db`), lue avec `sqlite3` en lecture seule et seulement quand elle change. Sans `sqlite3`, les sessions apparaissent sans détails.
 
 Les demandes d'autorisation ne sont pas reconnues, et les sessions lancées depuis `opencode serve` ou `opencode web` ne sont pas affichées.
+
+## Licence
+
+Copyright (C) 2026 cmsassot. Logiciel libre sous licence [GNU AGPL](LICENSE), version 3 ou ultérieure (`AGPL-3.0-or-later`), fourni sans aucune garantie.
