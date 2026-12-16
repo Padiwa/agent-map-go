@@ -188,14 +188,10 @@ var agentColors = map[string]string{"claude": "38;5;173", "pi": "38;5;141", "ope
 
 // badge est l'étiquette de l'agent : pleine si la session est ouverte.
 func badge(s Session) seg {
-	agent := s.Agent
-	if agent == "" {
-		agent = "claude"
-	}
 	if s.Status == "closed" {
-		return sg(" "+agent+" ", agentColors[agent])
+		return sg(" "+s.Agent+" ", agentColors[s.Agent])
 	}
-	return sg(" "+agent+" ", agentColors[agent], inverse)
+	return sg(" "+s.Agent+" ", agentColors[s.Agent], inverse)
 }
 
 // nameStyle met en avant les sessions ouvertes et grise les autres.

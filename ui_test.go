@@ -180,7 +180,7 @@ func TestWrap(t *testing.T) {
 }
 
 func TestDetail(t *testing.T) {
-	s := Session{Name: "panier", SessionID: "s1", Cwd: "/x/boutique", Status: "busy", Kind: "interactive", PID: 42,
+	s := Session{Name: "panier", Agent: "claude", SessionID: "s1", Cwd: "/x/boutique", Status: "busy", Kind: "interactive", PID: 42,
 		Activity: Activity{Prompt: "Simplifie " + strings.Repeat("encore ", 40), Reply: "Je regarde", Branch: "main",
 			Model: "claude-opus-5-5", Effort: "medium", Context: 84200, Tools: []string{"Edit panier.go"},
 			Tasks: []Task{{Name: "Isoler", Status: "completed"}, {Name: "Tester", Status: "in_progress"}}}}

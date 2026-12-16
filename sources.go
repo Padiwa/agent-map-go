@@ -12,7 +12,7 @@ type snapshot struct {
 }
 
 func agentName(agent string) string {
-	if agent == "claude" || agent == "" {
+	if agent == "claude" {
 		return "Claude Code"
 	}
 	return agent

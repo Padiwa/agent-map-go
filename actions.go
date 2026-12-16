@@ -50,7 +50,7 @@ func openCommand(s Session) (command, error) {
 // session : c'est peut-être justement celle-ci, reprise sans nouveau message.
 func maybeOpen(s Session, list []Session) bool {
 	return s.Status == "closed" && slices.ContainsFunc(list, func(o Session) bool {
-		return o.Agent == s.Agent && o.Cwd == s.Cwd && (o.Status == "new" || o.Status == "unknown")
+		return o.Agent == s.Agent && o.Cwd == s.Cwd && o.Status == "new"
 	})
 }
 
