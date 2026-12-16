@@ -26,7 +26,16 @@ Les sessions sont regroupées par dépôt git, et les worktrees créés par Clau
 
 ## Installation
 
-Prérequis : Go 1.22 ou plus, et au moins un des trois agents. Pour Claude Code, la commande `claude` doit être dans le `PATH`, dans une version qui prend en charge `claude agents --json` (sinon : `claude update`). Pour opencode, il faut la commande `sqlite3` (3.33 ou plus).
+Prérequis : au moins un des trois agents, et Go 1.22 ou plus si tu n'utilises pas une release. Pour Claude Code, la commande `claude` doit être dans le `PATH`, dans une version qui prend en charge `claude agents --json` (sinon : `claude update`). Pour opencode, il faut la commande `sqlite3` (3.33 ou plus).
+
+Sous Arch Linux et Manjaro, avec le paquet de la [dernière release](https://github.com/Padiwa/agent-map-go/releases/latest) :
+
+```sh
+gh release download -R Padiwa/agent-map-go -p '*_linux_amd64.pkg.tar.zst'
+sudo pacman -U agent-map-go_*_linux_amd64.pkg.tar.zst
+```
+
+Les releases contiennent aussi des archives pour Linux, macOS et Windows. Avec Go :
 
 ```sh
 go install github.com/Padiwa/agent-map-go@latest
@@ -51,6 +60,7 @@ agent-map-go
 | Option | Effet |
 |---|---|
 | `--once` | affiche la carte une fois puis quitte (automatique si la sortie n'est pas un terminal) |
+| `--version` | affiche la version puis quitte |
 | `--all` | inclut les sessions d'arrière-plan terminées de Claude Code |
 | `--recent 7d` | ajoute les sessions pi et opencode fermées depuis moins de 7 jours (`30m`, `12h`, `30d`…) |
 
@@ -85,3 +95,15 @@ L'état est déduit du dernier message enregistré, d'où le « ? » qui le suit
 Comme pour pi, les sessions ouvertes sont déduites des processus et l'état est suivi d'un « ? ». Les détails viennent de la base `~/.local/share/opencode/opencode.db` (ou `$XDG_DATA_HOME/opencode/opencode.db`), lue avec `sqlite3` en lecture seule et seulement quand elle change. Sans `sqlite3`, les sessions apparaissent sans détails.
 
 Les demandes d'autorisation ne sont pas reconnues, et les sessions lancées depuis `opencode serve` ou `opencode web` ne sont pas affichées.
+
+## Publier une version
+
+Un tag `v…` poussé sur GitHub lance les tests, construit les paquets et crée la release :
+
+```sh
+git switch main && git pull
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Pour essayer la construction sans rien publier : `goreleaser release --snapshot --clean`, puis regarder dans `dist/`.
