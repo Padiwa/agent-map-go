@@ -259,6 +259,12 @@ func branch(label string, labelWidth int, kids []node, color string, gap bool) n
 	return node{lines, owners, mid}
 }
 
+// progressBar donne les cases pleines et vides d'une barre de 8 cases.
+func progressBar(done, total int) (full, empty string) {
+	n := (done*16 + total) / (2 * total) // arrondi au plus proche
+	return strings.Repeat("█", n), strings.Repeat("░", 8-n)
+}
+
 func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	a := s.Activity
 	label := l.label
@@ -291,9 +297,8 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	}
 	var detail []seg
 	if done, total := a.progress(); total > 0 {
-		full := (done*16 + total) / (2 * total) // arrondi sur 8 cases
-		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), doneColor),
-			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", done, total)))
+		full, empty := progressBar(done, total)
+		detail = append(detail, sg("  "), sg(full, doneColor), sg(empty, gray), sg(fmt.Sprintf(" %d/%d", done, total)))
 	}
 	if a.Tool != "" && l.kind < idle {
 		detail = append(detail, sg("  → "+a.Tool, gray))

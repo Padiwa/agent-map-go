@@ -337,7 +337,7 @@ func (h *history) numberTask(b block) {
 }
 
 func (h *history) tool(name string, in map[string]any) {
-	str := func(k string) string { s, _ := in[k].(string); return s }
+	str := func(k string) string { return argument(in, k) }
 	switch name {
 	case "TodoWrite":
 		todos, _ := in["todos"].([]any)
@@ -366,7 +366,7 @@ func (h *history) tool(name string, in map[string]any) {
 			set(&h.Tasks[i].Status, status)
 		}
 	default:
-		h.use(toolLabel(name, str))
+		h.use(toolLabel(name, in))
 	}
 }
 
@@ -379,18 +379,24 @@ func (a *Activity) use(label string) {
 	}
 }
 
-func toolLabel(name string, str func(string) string) string {
+// argument lit un argument d'outil, vide s'il manque ou n'est pas un texte.
+func argument(in map[string]any, key string) string {
+	s, _ := in[key].(string)
+	return s
+}
+
+func toolLabel(name string, in map[string]any) string {
 	for _, k := range []string{"file_path", "filePath", "notebook_path"} {
-		if p := str(k); p != "" {
+		if p := argument(in, k); p != "" {
 			return name + " " + clean(p[strings.LastIndexAny(p, `\/`)+1:])
 		}
 	}
 	for _, k := range []string{"description", "command", "pattern", "query", "url"} {
-		if v := clean(str(k)); v != "" {
+		if v := clean(argument(in, k)); v != "" {
 			return name + " " + cut(v, 200)
 		}
 	}
-	if p := str("path"); p != "" {
+	if p := argument(in, "path"); p != "" {
 		return name + " " + clean(p[strings.LastIndexAny(p, `\/`)+1:])
 	}
 	return name

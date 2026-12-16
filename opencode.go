@@ -238,7 +238,7 @@ func (r opencodeRow) fill(s *Session) {
 	slices.Reverse(tools)
 	asking := false
 	for _, t := range tools {
-		a.use(toolLabel(clean(t.Name), func(k string) string { v, _ := t.Input[k].(string); return v }))
+		a.use(toolLabel(clean(t.Name), t.Input))
 		if t.Current == 0 { // outil d'une demande précédente
 			a.Tool = ""
 		}

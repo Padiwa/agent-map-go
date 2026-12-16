@@ -196,7 +196,7 @@ func (h *piHistory) add(line []byte) {
 				h.pending[b.ID] = b.Name
 			}
 			if b.Name != "todo" {
-				h.use(toolLabel(clean(b.Name), func(k string) string { s, _ := b.Arguments[k].(string); return s }))
+				h.use(toolLabel(clean(b.Name), b.Arguments))
 			}
 		}
 	case "toolResult":

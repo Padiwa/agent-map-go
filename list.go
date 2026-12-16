@@ -105,8 +105,8 @@ func rowInfo(s Session, l look) (text, color string) {
 	switch {
 	case l.kind == busy:
 		if done, total := a.progress(); total > 0 {
-			full := (done*8 + total/2) / total
-			text = strings.Repeat("█", full) + strings.Repeat("░", 8-full) + fmt.Sprintf(" %d/%d ", done, total)
+			full, empty := progressBar(done, total)
+			text = full + empty + fmt.Sprintf(" %d/%d ", done, total)
 		}
 		if a.Tool != "" {
 			text += "→ " + a.Tool
