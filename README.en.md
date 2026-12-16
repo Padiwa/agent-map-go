@@ -22,7 +22,7 @@ A mind map of your [Claude Code](https://claude.com/claude-code), [pi](https://p
                               « Change les couleurs du site »
 ```
 
-The interface is in French. The counters at the top read: to unblock, in progress, idle, closed.
+The interface is in French, except `--help`, which is in English. The counters at the top read: to unblock, in progress, idle, closed.
 
 When several agents are present, each session carries the colored label of its own: `claude`, `pi` or `opencode`. Closed sessions are shown in gray.
 

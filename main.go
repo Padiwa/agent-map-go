@@ -24,14 +24,14 @@ var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "
 const none = " Aucune session ouverte sur cette machine."
 
 func main() {
-	once := flag.Bool("once", false, "affiche la carte une fois puis quitte")
-	all := flag.Bool("all", false, "inclut les sessions d'arrière-plan terminées")
+	once := flag.Bool("once", false, "print the map once and exit")
+	all := flag.Bool("all", false, "include Claude Code's completed background sessions")
 	var keep time.Duration
-	flag.Func("recent", "ajoute les sessions pi et opencode fermées depuis moins de cette `durée` (30m, 12h, 7d…)", func(s string) (err error) {
+	flag.Func("recent", "add pi and opencode sessions closed less than this `duration` ago (30m, 12h, 7d...)", func(s string) (err error) {
 		keep, err = parseAge(s)
 		return err
 	})
-	showVersion := flag.Bool("version", false, "affiche la version puis quitte")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("agent-map-go", currentVersion())
@@ -89,7 +89,7 @@ func parseAge(s string) (time.Duration, error) {
 		d = time.Duration(days) * 24 * time.Hour
 	}
 	if err != nil || d <= 0 {
-		return 0, errors.New("durée attendue, par exemple 12h ou 7d")
+		return 0, errors.New("expected a duration such as 12h or 7d")
 	}
 	return d, nil
 }

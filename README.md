@@ -66,6 +66,8 @@ agent-map-go
 | `--all` | inclut les sessions d'arrière-plan terminées de Claude Code |
 | `--recent 7d` | ajoute les sessions pi et opencode fermées depuis moins de 7 jours (`30m`, `12h`, `30d`…) |
 
+L'aide intégrée (`agent-map-go --help`) est en anglais.
+
 | Touche | Action |
 |---|---|
 | `↑` / `↓` (ou `Maj+Tab` / `Tab`) | passer d'une session à l'autre ; dans une fiche, défiler |
