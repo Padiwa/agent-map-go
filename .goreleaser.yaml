@@ -13,7 +13,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [README.md]
+    files: [README.md, README.en.md]
 
 nfpms:
   - package_name: agent-map-go
@@ -27,6 +27,8 @@ nfpms:
     contents:
       - src: README.md
         dst: /usr/share/doc/agent-map-go/README.md
+      - src: README.en.md
+        dst: /usr/share/doc/agent-map-go/README.en.md
 
 checksum:
   name_template: checksums.txt

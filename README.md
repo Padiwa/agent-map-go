@@ -1,5 +1,7 @@
 # agent-map
 
+[English](README.en.md) · **Français**
+
 Carte mentale de tes sessions [Claude Code](https://claude.com/claude-code), [pi](https://pi.dev) et [opencode](https://opencode.ai), dans le terminal : d'un coup d'œil, celles qui attendent une réponse, celles qui travaillent et celles qui ont fini.
 
 ```text
