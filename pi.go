@@ -104,7 +104,7 @@ func (p *piSource) session(f record, _ bool) Session {
 	s := Session{SessionID: f.id, Name: h.Title, Agent: "pi", Cwd: f.cwd, Estimated: true,
 		StartedAt: f.started.UnixMilli(), Status: h.status(), Activity: h.snapshot()}
 	if h.failed {
-		s.State = "failed"
+		s.State = stateFailed
 	}
 	if s.Name == "" {
 		s.Name = "session " + f.id[max(0, len(f.id)-4):]
@@ -123,13 +123,13 @@ type piHistory struct {
 func (h *piHistory) status() string {
 	for _, name := range h.pending {
 		if name == "ask_user_question" {
-			return "waiting"
+			return statusWaiting
 		}
 	}
 	if h.working {
-		return "busy"
+		return statusBusy
 	}
-	return "idle"
+	return statusIdle
 }
 
 func (h *piHistory) add(line []byte) {
@@ -196,7 +196,7 @@ func (h *piHistory) add(line []byte) {
 				h.pending[b.ID] = b.Name
 			}
 			if b.Name != "todo" {
-				h.use(toolLabel(clean(b.Name), func(k string) string { s, _ := b.Arguments[k].(string); return s }))
+				h.use(toolLabel(clean(b.Name), b.Arguments))
 			}
 		}
 	case "toolResult":

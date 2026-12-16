@@ -34,7 +34,7 @@ func openCommand(s Session) (command, error) {
 	switch {
 	case s.background():
 		return command{name: "claude", args: []string{"attach", s.ID}, screen: true}, nil
-	case s.Status != "closed":
+	case s.Status != statusClosed:
 		return command{}, errors.New("cette session est déjà ouverte dans un autre terminal")
 	case s.Agent == "claude" && validID(s.SessionID):
 		return command{name: "claude", args: []string{"--resume", s.SessionID}, dir: s.Cwd, screen: true}, nil
@@ -49,8 +49,8 @@ func openCommand(s Session) (command, error) {
 // maybeOpen repère un agent ouvert dans le même dossier mais dont on ignore la
 // session : c'est peut-être justement celle-ci, reprise sans nouveau message.
 func maybeOpen(s Session, list []Session) bool {
-	return s.Status == "closed" && slices.ContainsFunc(list, func(o Session) bool {
-		return o.Agent == s.Agent && o.Cwd == s.Cwd && (o.Status == "new" || o.Status == "unknown")
+	return s.Status == statusClosed && slices.ContainsFunc(list, func(o Session) bool {
+		return o.Agent == s.Agent && o.Cwd == s.Cwd && o.Status == statusNew
 	})
 }
 

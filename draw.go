@@ -137,23 +137,23 @@ func lookOf(s Session, spin string) look {
 
 func stateOf(s Session, spin string) look {
 	switch {
-	case s.State == "failed":
+	case s.State == stateFailed:
 		return look{failed, "✗", red, "échec"}
-	case s.Status == "waiting" || s.State == "blocked":
+	case s.Status == statusWaiting || s.State == stateBlocked:
 		label := waitLabels[s.WaitingFor]
 		if label == "" {
 			label = "attend ta réponse"
 		}
 		return look{waiting, "●", yellow, label}
-	case s.Status == "busy" || s.State == "working":
+	case s.Status == statusBusy || s.State == stateWorking:
 		return look{busy, spin, cyan, "travaille"}
-	case s.Status == "closed":
+	case s.Status == statusClosed:
 		return look{closed, "◌", gray, "fermée"}
-	case s.Status == "new":
+	case s.Status == statusNew:
 		return look{idle, "○", gray, "ouverte, rien demandé pour l'instant"}
-	case s.Status == "unknown":
+	case s.Status == statusUnknown:
 		return look{idle, "○", gray, "ouverte (installe sqlite3 pour voir les détails)"}
-	case s.State == "stopped":
+	case s.State == stateStopped:
 		return look{idle, "■", gray, "arrêtée"}
 	}
 	return look{idle, "✓", green, "a fini, prête pour la suite"}
@@ -188,14 +188,10 @@ var agentColors = map[string]string{"claude": "38;5;173", "pi": "38;5;141", "ope
 
 // badge est l'étiquette de l'agent : pleine si la session est ouverte.
 func badge(s Session) seg {
-	agent := s.Agent
-	if agent == "" {
-		agent = "claude"
+	if s.Status == statusClosed {
+		return sg(" "+s.Agent+" ", agentColors[s.Agent])
 	}
-	if s.Status == "closed" {
-		return sg(" "+agent+" ", agentColors[agent])
-	}
-	return sg(" "+agent+" ", agentColors[agent], inverse)
+	return sg(" "+s.Agent+" ", agentColors[s.Agent], inverse)
 }
 
 // nameStyle met en avant les sessions ouvertes et grise les autres.
@@ -263,6 +259,12 @@ func branch(label string, labelWidth int, kids []node, color string, gap bool) n
 	return node{lines, owners, mid}
 }
 
+// progressBar donne les cases pleines et vides d'une barre de 8 cases.
+func progressBar(done, total int) (full, empty string) {
+	n := (done*16 + total) / (2 * total) // arrondi au plus proche
+	return strings.Repeat("█", n), strings.Repeat("░", 8-n)
+}
+
 func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	a := s.Activity
 	label := l.label
@@ -295,9 +297,8 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	}
 	var detail []seg
 	if done, total := a.progress(); total > 0 {
-		full := (done*16 + total) / (2 * total) // arrondi sur 8 cases
-		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), doneColor),
-			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", done, total)))
+		full, empty := progressBar(done, total)
+		detail = append(detail, sg("  "), sg(full, doneColor), sg(empty, gray), sg(fmt.Sprintf(" %d/%d", done, total)))
 	}
 	if a.Tool != "" && l.kind < idle {
 		detail = append(detail, sg("  → "+a.Tool, gray))
@@ -316,25 +317,6 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 type drawing struct {
 	lines, owners []string
 	left          int
-}
-
-// sorting est l'ordre de la carte.
-type sorting int
-
-const (
-	byState    sorting = iota // ce qui attend d'abord
-	byName                    // projets par ordre alphabétique
-	byActivity                // le plus récent d'abord
-)
-
-var sortLabels = []string{"état", "nom de projet", "dernière activité"}
-
-// activity est la date du dernier échange, sinon celle du démarrage.
-func (s Session) activity() time.Time {
-	if s.Activity.Last.IsZero() && s.StartedAt > 0 {
-		return time.UnixMilli(s.StartedAt)
-	}
-	return s.Activity.Last
 }
 
 func draw(list []Session, cols int, compact bool, spin, selected string, sort sorting) drawing {
@@ -370,18 +352,7 @@ func draw(list []Session, cols int, compact bool, spin, selected string, sort so
 	var kids []node
 	for _, p := range order {
 		g, color := groups[p], colors[p]
-		slices.SortStableFunc(g, func(x, y Session) int {
-			if sort == byActivity {
-				return y.activity().Compare(x.activity())
-			}
-			if d := lookOf(x, "").kind - lookOf(y, "").kind; d != 0 {
-				return d
-			}
-			if x.Status == "closed" { // la plus récente d'abord
-				return y.Activity.Last.Compare(x.Activity.Last)
-			}
-			return int(x.StartedAt/1000 - y.StartedAt/1000)
-		})
+		slices.SortStableFunc(g, sort.compare)
 		var leaves []node
 		for _, s := range g {
 			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected, tag))

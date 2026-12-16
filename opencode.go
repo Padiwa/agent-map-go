@@ -59,10 +59,11 @@ func (o *opencodeSource) sessions() ([]Session, error) {
 	if errors.Is(err, exec.ErrNotFound) {
 		list := openSessions("opencode", procs, procsErr, nil, 0, nil)
 		for i := range list {
-			list[i].Name, list[i].Status = "session opencode", "unknown"
+			list[i].Name, list[i].Status = "session opencode", statusUnknown
 		}
 		return list, nil
 	}
+	shown := map[string]Session{} // sessions fermées encore affichées
 	list := openSessions("opencode", procs, procsErr, o.records, o.keep, func(r record, closed bool) Session {
 		cache, key := o.read, r.id
 		if closed {
@@ -73,12 +74,16 @@ func (o *opencodeSource) sessions() ([]Session, error) {
 			var e error
 			if s, e = o.session(r); e != nil {
 				err = e
-			} else {
-				cache[key] = s
+				return s
 			}
+			cache[key] = s
+		}
+		if closed {
+			shown[key] = s
 		}
 		return s
 	})
+	o.closed = shown
 	return list, err
 }
 
@@ -233,7 +238,7 @@ func (r opencodeRow) fill(s *Session) {
 	slices.Reverse(tools)
 	asking := false
 	for _, t := range tools {
-		a.use(toolLabel(clean(t.Name), func(k string) string { v, _ := t.Input[k].(string); return v }))
+		a.use(toolLabel(clean(t.Name), t.Input))
 		if t.Current == 0 { // outil d'une demande précédente
 			a.Tool = ""
 		}
@@ -242,16 +247,16 @@ func (r opencodeRow) fill(s *Session) {
 
 	switch {
 	case r.Role == "user":
-		s.Status = "busy"
+		s.Status = statusBusy
 	case r.Role != "assistant" || strings.Contains(r.Error, "Aborted"):
-		s.Status = "idle"
+		s.Status = statusIdle
 	case r.Error != "":
-		s.State = "failed"
+		s.State = stateFailed
 	case r.Completed == 0 && asking:
-		s.Status = "waiting"
+		s.Status = statusWaiting
 	case r.Completed == 0 || r.Finish == "tool-calls":
-		s.Status = "busy"
+		s.Status = statusBusy
 	default:
-		s.Status = "idle"
+		s.Status = statusIdle
 	}
 }
