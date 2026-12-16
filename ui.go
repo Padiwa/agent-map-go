@@ -49,21 +49,24 @@ func (u *ui) open(key string) {
 
 // handle applique une action et indique s'il faut quitter.
 func (u *ui) handle(e event) bool {
-	scroll := &u.scroll
+	scroll, step := &u.scroll, u.move // sur la carte, les flèches changent de session
 	if u.opened {
 		scroll = &u.detailScroll
+		step = func(n int) { *scroll += n }
 	}
 	switch e.action {
 	case quit:
 		return true
 	case up:
-		*scroll--
+		step(-1)
 	case down:
-		*scroll++
+		step(1)
 	case wheelUp:
 		*scroll -= wheelStep
 	case wheelDown:
 		*scroll += wheelStep
+	case left:
+		u.opened = false
 	case back:
 		if u.opened {
 			u.opened = false
@@ -113,7 +116,7 @@ func (u *ui) screen(cols, rows int) []string {
 	var lines []string
 	if s, ok := u.current(); ok && u.opened {
 		lines = detail(s, cols-1, spin)
-		scroll, help = &u.detailScroll, " Échap retour · q quitter"
+		scroll, help = &u.detailScroll, " ← retour · q quitter"
 	} else {
 		switch {
 		case !u.loaded && u.err == nil:
@@ -121,7 +124,7 @@ func (u *ui) screen(cols, rows int) []string {
 		case u.loaded && len(u.list) == 0:
 			lines = []string{none}
 		case u.loaded:
-			help += " · clic ou Tab+Entrée ouvrir"
+			help += " · ↑↓ choisir · → ou clic ouvrir"
 			if u.shown = draw(u.list, cols, false, spin, u.selected); len(u.shown.lines) > u.space {
 				u.shown = draw(u.list, cols, true, spin, u.selected)
 			}
@@ -131,7 +134,11 @@ func (u *ui) screen(cols, rows int) []string {
 	}
 	*scroll = max(0, min(*scroll, len(lines)-u.space))
 	if len(lines) > u.space {
-		help += " · ↑↓ défiler"
+		if u.opened {
+			help += " · ↑↓ défiler"
+		} else {
+			help += " · molette défiler"
+		}
 	}
 	foot := sg(help, gray)
 	if u.err != nil {

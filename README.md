@@ -48,10 +48,10 @@ claude-map-go
 
 | Touche | Action |
 |---|---|
-| clic sur une session | ouvrir sa fiche |
-| `Tab` / `Maj+Tab`, puis `Entrée` | choisir une session au clavier, puis ouvrir sa fiche |
-| `Échap` | revenir à la carte |
-| `↑` / `↓` ou molette | défiler |
+| `↑` / `↓` (ou `Maj+Tab` / `Tab`) | passer d'une session à l'autre ; dans une fiche, défiler |
+| `→` ou `Entrée`, ou clic sur une session | ouvrir la fiche |
+| `←` ou `Échap` | revenir à la carte |
+| molette | défiler |
 | `q` ou `Ctrl+C` | quitter |
 
 La fiche d'une session montre son dossier, sa branche, son modèle, la taille de son contexte, la dernière demande, la dernière réponse, ses tâches et ses derniers outils. Elle affiche donc des extraits de conversation : attention aux partages d'écran.
