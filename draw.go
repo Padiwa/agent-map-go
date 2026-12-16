@@ -1,0 +1,285 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const (
+	red, green, yellow, blue, magenta, cyan = "31", "32", "33", "34", "35", "36"
+	gray, bold, inverse                     = "90", "1", "7"
+)
+
+var palette = []string{cyan, magenta, blue, green, yellow}
+
+// ---------- texte ----------
+
+var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, ansi.ReplaceAllString(s, ""))
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func runeWidth(c rune) int {
+	in := func(a, b rune) bool { return c >= a && c <= b }
+	switch {
+	case in(0x300, 0x36f), c == 0x200d, in(0xfe00, 0xfe0f):
+		return 0
+	case in(0x1100, 0x115f), in(0x2e80, 0xa4cf), in(0xac00, 0xd7a3), in(0xf900, 0xfaff), in(0xff00, 0xff60), in(0x1f300, 0x1faff):
+		return 2
+	}
+	return 1
+}
+
+func width(s string) (n int) {
+	for _, c := range s {
+		n += runeWidth(c)
+	}
+	return
+}
+
+func cut(s string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
+	if width(s) <= limit {
+		return s
+	}
+	n := 0
+	for i, c := range s {
+		if n += runeWidth(c); n > limit-1 {
+			return s[:i] + "…"
+		}
+	}
+	return s
+}
+
+func paint(s string, codes ...string) string {
+	if len(codes) == 0 {
+		return s
+	}
+	return "\x1b[" + strings.Join(codes, ";") + "m" + s + "\x1b[0m"
+}
+
+// seg est un morceau de ligne : on coupe le texte avant de le colorer.
+type seg struct {
+	text  string
+	codes []string
+}
+
+func sg(text string, codes ...string) seg { return seg{text, codes} }
+
+func fit(limit int, segs ...seg) string {
+	var b strings.Builder
+	for _, s := range segs {
+		if limit <= 0 {
+			break
+		}
+		t := cut(s.text, limit)
+		limit -= width(t)
+		b.WriteString(paint(t, s.codes...))
+	}
+	return b.String()
+}
+
+func ago(t time.Time) string {
+	switch d := max(0, time.Since(t)); {
+	case d < time.Minute:
+		return fmt.Sprintf("%d s", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%d h", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%d j", int(d.Hours()/24))
+	}
+}
+
+// ---------- états ----------
+
+const (
+	waiting = iota
+	failed
+	busy
+	idle
+)
+
+type look struct {
+	kind               int
+	icon, color, label string
+}
+
+var waitLabels = map[string]string{
+	"permission prompt": "attend une autorisation",
+	"sandbox request":   "attend un accord sandbox",
+	"worker request":    "un sous-agent attend un accord",
+	"dialog open":       "une fenêtre de dialogue est ouverte",
+}
+
+func lookOf(s Session, spin string) look {
+	switch {
+	case s.State == "failed":
+		return look{failed, "✗", red, "échec"}
+	case s.Status == "waiting" || s.State == "blocked":
+		label := waitLabels[s.WaitingFor]
+		if label == "" {
+			label = "attend ta réponse"
+		}
+		return look{waiting, "●", yellow, label}
+	case s.Status == "busy" || s.State == "working":
+		return look{busy, spin, cyan, "travaille"}
+	case s.State == "stopped":
+		return look{idle, "■", gray, "arrêtée"}
+	}
+	return look{idle, "✓", green, "a fini, prête pour la suite"}
+}
+
+func header(list []Session) []seg {
+	var n [4]int
+	for _, s := range list {
+		n[lookOf(s, "").kind]++
+	}
+	color := gray
+	if n[waiting] > 0 {
+		color = yellow
+	}
+	h := []seg{sg(fmt.Sprintf(" %d à débloquer ", n[waiting]), color, bold),
+		sg(fmt.Sprintf("  %d en cours ", n[busy]), cyan), sg(fmt.Sprintf("  %d au repos ", n[idle]), green)}
+	if n[failed] > 0 {
+		h = append(h, sg(fmt.Sprintf("  %d en échec", n[failed]), red))
+	}
+	return h
+}
+
+// ---------- carte ----------
+
+// node est un bloc de lignes ; at est la ligne où arrive la branche.
+type node struct {
+	lines []string
+	at    int
+}
+
+// branch relie un nœud à ses enfants.
+func branch(label string, labelWidth int, kids []node, color string, gap bool) node {
+	var lines []string
+	hooks := map[int]bool{}
+	first, last := -1, 0
+	for i, k := range kids {
+		if i > 0 && gap {
+			lines = append(lines, "")
+		}
+		last = len(lines) + k.at
+		hooks[last] = true
+		if first < 0 {
+			first = last
+		}
+		lines = append(lines, k.lines...)
+	}
+	mid := (first + last) / 2
+	for y, line := range lines {
+		pick := func(onMid, other string) string {
+			if y == mid {
+				return onMid
+			}
+			return other
+		}
+		j := " "
+		switch {
+		case first == last:
+			j = pick("─", " ")
+		case y == first:
+			j = pick("┬", "╭")
+		case y == last:
+			j = "╰"
+		case y > first && y < last && hooks[y]:
+			j = pick("┼", "├")
+		case y > first && y < last:
+			j = pick("┤", "│")
+		}
+		if hooks[y] {
+			j += "─ "
+		} else {
+			j += "  "
+		}
+		lines[y] = pick(label+paint("──", color), strings.Repeat(" ", labelWidth+2)) + paint(j, color) + line
+	}
+	return node{lines, mid}
+}
+
+func leaf(s Session, l look, room int, compact bool) node {
+	a, name := s.Activity, clean(s.Name)
+	if name == "" {
+		name = s.ID
+	}
+	if name == "" {
+		name = cut(s.SessionID, 9)
+	}
+	label := l.label
+	if !a.Last.IsZero() && l.kind != busy {
+		label += " · " + ago(a.Last)
+	}
+	lines := []string{fit(room, sg(l.icon+" ", l.color), sg(name, bold), sg("  "+label, l.color))}
+	if compact {
+		return node{lines, 0}
+	}
+	if a.Prompt != "" {
+		lines = append(lines, fit(room, sg("  « "+cut(a.Prompt, min(70, room-6))+" »")))
+	}
+	var detail []seg
+	if a.Total > 0 {
+		full := (a.Done*16 + a.Total) / (2 * a.Total) // arrondi sur 8 cases
+		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), green),
+			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", a.Done, a.Total)))
+	}
+	if a.Tool != "" && l.kind != idle {
+		detail = append(detail, sg("  → "+a.Tool, gray))
+	}
+	if len(detail) > 0 {
+		lines = append(lines, fit(room, detail...))
+	}
+	return node{lines, 0}
+}
+
+func draw(list []Session, cols int, compact bool, spin string) []string {
+	groups, order := map[string][]Session{}, []string{}
+	nameW := 0
+	nameOf := func(p string) string { return cut(clean(filepath.Base(p)), 22) }
+	for _, s := range list {
+		if groups[s.Project] == nil {
+			order = append(order, s.Project)
+			nameW = max(nameW, width(nameOf(s.Project)))
+		}
+		groups[s.Project] = append(groups[s.Project], s)
+	}
+	const root = " Claude Code "
+	room := max(16, cols-width(root)-nameW-13)
+	var kids []node
+	for i, p := range order {
+		g, color := groups[p], palette[i%len(palette)]
+		slices.SortStableFunc(g, func(x, y Session) int {
+			if d := lookOf(x, "").kind - lookOf(y, "").kind; d != 0 {
+				return d
+			}
+			return int(x.StartedAt/1000 - y.StartedAt/1000)
+		})
+		var leaves []node
+		for _, s := range g {
+			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact))
+		}
+		n := nameOf(p)
+		label := paint(" "+n+strings.Repeat(" ", nameW-width(n)+1), bold, inverse, color)
+		kids = append(kids, branch(label, nameW+2, leaves, color, !compact))
+	}
+	return branch(paint(root, bold, inverse), width(root), kids, gray, true).lines
+}
