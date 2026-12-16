@@ -20,11 +20,13 @@ import (
 // lecture seule. « opencode db » existe, mais il est lent et touche à la base.
 type opencodeSource struct {
 	db        string
+	keep      time.Duration // ancienneté maximale des sessions fermées à montrer
 	processes func(name string) ([]process, error)
 
 	stamp   string // état des fichiers lors de la dernière lecture
 	records []record
 	read    map[string]Session
+	closed  map[string]Session // sessions fermées : relues seulement si elles changent
 }
 
 func newOpencodeSource() *opencodeSource {
@@ -33,7 +35,7 @@ func newOpencodeSource() *opencodeSource {
 		home, _ := os.UserHomeDir()
 		data = filepath.Join(home, ".local", "share")
 	}
-	return &opencodeSource{db: filepath.Join(data, "opencode", "opencode.db"), processes: findProcesses}
+	return &opencodeSource{db: filepath.Join(data, "opencode", "opencode.db"), processes: findProcesses, closed: map[string]Session{}}
 }
 
 func (o *opencodeSource) installed() bool {
@@ -50,25 +52,29 @@ func (o *opencodeSource) sessions() ([]Session, error) {
 	procs = slices.DeleteFunc(procs, func(p process) bool {
 		return len(p.args) > 1 && slices.Contains(opencodeTools, p.args[1])
 	})
-	if !o.installed() || (procsErr == nil && len(procs) == 0) {
+	if !o.installed() || (procsErr == nil && len(procs) == 0 && o.keep == 0) {
 		return nil, nil
 	}
 	err := o.refresh()
 	if errors.Is(err, exec.ErrNotFound) {
-		list := openSessions("opencode", procs, procsErr, nil, nil)
+		list := openSessions("opencode", procs, procsErr, nil, 0, nil)
 		for i := range list {
 			list[i].Name, list[i].Status = "session opencode", "unknown"
 		}
 		return list, nil
 	}
-	list := openSessions("opencode", procs, procsErr, o.records, func(r record) Session {
-		s, ok := o.read[r.id]
+	list := openSessions("opencode", procs, procsErr, o.records, o.keep, func(r record, closed bool) Session {
+		cache, key := o.read, r.id
+		if closed {
+			cache, key = o.closed, r.id+" "+r.modified.String()
+		}
+		s, ok := cache[key]
 		if !ok {
 			var e error
 			if s, e = o.session(r); e != nil {
 				err = e
 			} else {
-				o.read[r.id] = s
+				cache[key] = s
 			}
 		}
 		return s

@@ -3,10 +3,12 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -23,9 +25,14 @@ const none = " Aucune session ouverte sur cette machine."
 func main() {
 	once := flag.Bool("once", false, "affiche la carte une fois puis quitte")
 	all := flag.Bool("all", false, "inclut les sessions d'arrière-plan terminées")
+	var keep time.Duration
+	flag.Func("recent", "ajoute les sessions pi et opencode fermées depuis moins de cette `durée` (30m, 12h, 7d…)", func(s string) (err error) {
+		keep, err = parseAge(s)
+		return err
+	})
 	flag.Parse()
 	enableANSI()
-	src := newSources()
+	src := newSources(keep)
 	out := int(os.Stdout.Fd())
 
 	if *once || !term.IsTerminal(out) {
@@ -48,6 +55,23 @@ func main() {
 		return
 	}
 	live(src, *all, out)
+}
+
+// parseAge accepte les durées de Go (30m, 12h) et les jours (7d ou 7j).
+func parseAge(s string) (time.Duration, error) {
+	d, err := time.ParseDuration(s)
+	if n := strings.TrimRight(s, "dj"); len(n) == len(s)-1 {
+		var days int
+		days, err = strconv.Atoi(n)
+		if days > 36500 {
+			days = 0
+		}
+		d = time.Duration(days) * 24 * time.Hour
+	}
+	if err != nil || d <= 0 {
+		return 0, errors.New("durée attendue, par exemple 12h ou 7d")
+	}
+	return d, nil
 }
 
 func live(src *sources, all bool, out int) {

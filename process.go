@@ -75,23 +75,24 @@ type record struct {
 // openSessions retrouve les sessions ouvertes d'un agent qui ne les annonce pas :
 // pour chaque processus, la dernière session modifiée dans son dossier depuis
 // son lancement. procsErr indique que les processus sont invisibles.
-func openSessions(agent string, procs []process, procsErr error, records []record, read func(record) Session) []Session {
+// Les autres sessions modifiées depuis moins de keep sont ajoutées, fermées.
+func openSessions(agent string, procs []process, procsErr error, records []record, keep time.Duration, read func(r record, closed bool) Session) []Session {
 	records = slices.Clone(records)
 	slices.SortStableFunc(records, func(a, b record) int { return b.modified.Compare(a.modified) })
 	var list []Session
+	used := map[string]bool{}
 	if procsErr != nil {
 		for _, r := range records {
 			if time.Since(r.modified) < recent {
-				list = append(list, read(r))
+				used[r.id] = true
+				list = append(list, read(r, false))
 			}
 		}
-		return list
 	}
 	perDir := map[string]int{}
 	for _, p := range procs {
 		perDir[p.cwd]++
 	}
-	used := map[string]bool{}
 	procs = slices.Clone(procs)
 	slices.SortFunc(procs, func(a, b process) int { return b.started.Compare(a.started) })
 	for _, p := range procs {
@@ -104,11 +105,18 @@ func openSessions(agent string, procs []process, procsErr error, records []recor
 			continue
 		}
 		used[records[i].id] = true
-		s := read(records[i])
+		s := read(records[i], false)
 		if perDir[p.cwd] == 1 { // sinon on ne sait pas quel processus a quelle session
 			s.PID = p.pid
 		}
 		list = append(list, s)
+	}
+	for _, r := range records {
+		if !used[r.id] && time.Since(r.modified) < keep {
+			s := read(r, true)
+			s.Status, s.State, s.Estimated = "closed", "", false
+			list = append(list, s)
+		}
 	}
 	return list
 }

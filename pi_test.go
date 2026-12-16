@@ -128,6 +128,43 @@ func TestPiMatchesProcesses(t *testing.T) {
 	}
 }
 
+func TestRecentClosed(t *testing.T) {
+	now := time.Now()
+	files := map[string]time.Duration{"a:ouverte": time.Minute, "a:fermee": 2 * time.Hour, "b:autre": 5 * time.Hour, "b:vieille": 48 * time.Hour}
+	for _, procsErr := range []error{nil, errors.New("pas de /proc")} {
+		var procs []process
+		if procsErr == nil {
+			procs = []process{{1, "/a", now.Add(-time.Hour), nil}}
+		}
+		p := piDir(t, procs, procsErr, now, files)
+		p.keep = 24 * time.Hour
+		got := map[string]string{}
+		for _, s := range p.sessions() {
+			got[s.key()] = s.Status
+			if s.Activity.Prompt == "" {
+				t.Errorf("%s : détails absents", s.key())
+			}
+		}
+		if want := map[string]string{"ouverte": "busy", "fermee": "closed", "autre": "closed"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("sessions = %v, attendu %v", got, want)
+		}
+	}
+	p := piDir(t, nil, nil, now, files) // aucun pi ouvert
+	p.keep = 24 * time.Hour
+	if list := p.sessions(); len(list) != 3 {
+		t.Errorf("sans processus : %+v", list)
+	}
+}
+
+func TestParseAge(t *testing.T) {
+	for in, want := range map[string]time.Duration{"30m": 30 * time.Minute, "12h": 12 * time.Hour, "7d": 168 * time.Hour, "7j": 168 * time.Hour,
+		"": 0, "d": 0, "7": 0, "0d": 0, "-2d": 0, "7dd": 0, "999999999d": 0, "demain": 0} {
+		if got, err := parseAge(in); got != want || (err == nil) != (want > 0) {
+			t.Errorf("parseAge(%q) = %v, %v", in, got, err)
+		}
+	}
+}
+
 func TestPiWithoutProcessList(t *testing.T) {
 	p := piDir(t, nil, errors.New("pas de /proc"), time.Now(), map[string]time.Duration{"a:recente": time.Minute, "a:ancienne": time.Hour})
 	if list := p.sessions(); len(list) != 1 || list[0].SessionID != "recente" {
@@ -138,7 +175,7 @@ func TestPiWithoutProcessList(t *testing.T) {
 func TestSources(t *testing.T) {
 	fakeClaude(t, `echo '[{"sessionId":"c1","name":"un","cwd":"/a","status":"idle"}]'`)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	src := newSources()
+	src := newSources(0)
 	src.opencode.db = filepath.Join(t.TempDir(), "absente.db")
 	src.pi = piDir(t, []process{{1, "/a", time.Now().Add(-time.Hour), nil}}, nil, time.Now(), map[string]time.Duration{"a:p1": time.Minute})
 	s := src.load(false)

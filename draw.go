@@ -113,6 +113,7 @@ const (
 	failed
 	busy
 	idle
+	closed
 )
 
 type look struct {
@@ -147,6 +148,8 @@ func stateOf(s Session, spin string) look {
 		return look{waiting, "●", yellow, label}
 	case s.Status == "busy" || s.State == "working":
 		return look{busy, spin, cyan, "travaille"}
+	case s.Status == "closed":
+		return look{closed, "◌", gray, "fermée"}
 	case s.Status == "new":
 		return look{idle, "○", gray, "ouverte, rien demandé pour l'instant"}
 	case s.Status == "unknown":
@@ -158,7 +161,7 @@ func stateOf(s Session, spin string) look {
 }
 
 func header(list []Session) []seg {
-	var n [4]int
+	var n [5]int
 	for _, s := range list {
 		n[lookOf(s, "").kind]++
 	}
@@ -169,7 +172,14 @@ func header(list []Session) []seg {
 	h := []seg{sg(fmt.Sprintf(" %d à débloquer ", n[waiting]), color, bold),
 		sg(fmt.Sprintf("  %d en cours ", n[busy]), cyan), sg(fmt.Sprintf("  %d au repos ", n[idle]), green)}
 	if n[failed] > 0 {
-		h = append(h, sg(fmt.Sprintf("  %d en échec", n[failed]), red))
+		h = append(h, sg(fmt.Sprintf("  %d en échec ", n[failed]), red))
+	}
+	if n[closed] > 0 {
+		word := "fermées"
+		if n[closed] == 1 {
+			word = "fermée"
+		}
+		h = append(h, sg(fmt.Sprintf("  %d %s", n[closed], word), gray))
 	}
 	return h
 }
@@ -237,13 +247,15 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	if !a.Last.IsZero() && l.kind != busy {
 		label += " · " + ago(a.Last)
 	}
-	name := sg(s.title(), bold)
-	if selected {
-		name = sg(" "+s.title()+" ", bold, inverse)
-	}
 	agent := ""
 	if tag {
 		agent = "  " + s.Agent
+	}
+	// Un titre trop long est raccourci, pour garder l'état visible.
+	title := cut(s.title(), max(12, room-width(agent+label)-6))
+	name := sg(title, bold)
+	if selected {
+		name = sg(" "+title+" ", bold, inverse)
 	}
 	lines := []string{fit(room, sg(l.icon+" ", l.color), name, sg(agent, gray), sg("  "+label, l.color))}
 	if compact {
@@ -258,7 +270,7 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 		detail = append(detail, sg("  "), sg(strings.Repeat("█", full), green),
 			sg(strings.Repeat("░", 8-full), gray), sg(fmt.Sprintf(" %d/%d", done, total)))
 	}
-	if a.Tool != "" && l.kind != idle {
+	if a.Tool != "" && l.kind < idle {
 		detail = append(detail, sg("  → "+a.Tool, gray))
 	}
 	if len(detail) > 0 {
@@ -301,6 +313,9 @@ func draw(list []Session, cols int, compact bool, spin, selected string) drawing
 		slices.SortStableFunc(g, func(x, y Session) int {
 			if d := lookOf(x, "").kind - lookOf(y, "").kind; d != 0 {
 				return d
+			}
+			if x.Status == "closed" { // la plus récente d'abord
+				return y.Activity.Last.Compare(x.Activity.Last)
 			}
 			return int(x.StartedAt/1000 - y.StartedAt/1000)
 		})

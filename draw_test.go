@@ -75,6 +75,7 @@ func TestLookOf(t *testing.T) {
 		{Session{Status: "busy"}, busy, "travaille"},
 		{Session{State: "working"}, busy, "travaille"},
 		{Session{State: "stopped"}, idle, "arrêtée"},
+		{Session{Status: "closed"}, closed, "fermée"},
 		{Session{Status: "idle"}, idle, "a fini, prête pour la suite"},
 	}
 	for _, tt := range tests {
@@ -120,6 +121,15 @@ func TestDrawOrder(t *testing.T) {
 	for _, p := range []string{"boutique", "blog"} {
 		if strings.Count(text, p) != 1 {
 			t.Errorf("le projet %s doit apparaître une fois :\n%s", p, text)
+		}
+	}
+}
+
+func TestLongTitleKeepsState(t *testing.T) {
+	list := []Session{{Name: strings.Repeat("titre ", 30), SessionID: "s1", Status: "waiting"}}
+	for _, selected := range []string{"", "s1"} {
+		if text := plain(draw(list, 100, false, "*", selected).lines); !strings.Contains(text, "…") || !strings.Contains(text, "attend ta réponse") {
+			t.Errorf("l'état doit rester visible :\n%s", text)
 		}
 	}
 }

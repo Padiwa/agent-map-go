@@ -16,6 +16,7 @@ import (
 // retrouve leur fichier d'après leur dossier.
 type piSource struct {
 	dir       string
+	keep      time.Duration // ancienneté maximale des sessions fermées à montrer
 	processes func(name string) ([]process, error)
 	headers   map[string]piHeader
 	logs      map[string]*piHistory
@@ -87,13 +88,13 @@ func readPiHeader(path string) (h piHeader, ok bool) {
 
 func (p *piSource) sessions() []Session {
 	procs, err := p.processes("pi")
-	if err == nil && len(procs) == 0 {
+	if err == nil && len(procs) == 0 && p.keep == 0 {
 		return nil
 	}
-	return openSessions("pi", procs, err, p.files(), p.session)
+	return openSessions("pi", procs, err, p.files(), p.keep, p.session)
 }
 
-func (p *piSource) session(f record) Session {
+func (p *piSource) session(f record, _ bool) Session {
 	h := p.logs[f.path]
 	if h == nil {
 		h = &piHistory{tail: tail{file: f.path}}

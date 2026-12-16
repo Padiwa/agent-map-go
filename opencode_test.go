@@ -23,7 +23,8 @@ func opencodeDB(t *testing.T, sql ...string) *opencodeSource {
 	if _, err := exec.LookPath("sqlite3"); err != nil {
 		t.Skip("sqlite3 n'est pas installé")
 	}
-	o := &opencodeSource{db: filepath.Join(t.TempDir(), "opencode.db")}
+	o := newOpencodeSource()
+	o.db = filepath.Join(t.TempDir(), "opencode.db")
 	runSQL(t, o, append([]string{opencodeSchema}, sql...)...)
 	return o
 }
@@ -138,6 +139,23 @@ func TestOpencodeSessions(t *testing.T) {
 	o.stamp = ""
 	if list, err := o.sessions(); err != nil || len(list) != 1 || list[0].Status != "unknown" {
 		t.Errorf("sans sqlite3 : %+v, %v", list, err)
+	}
+}
+
+func TestOpencodeClosed(t *testing.T) {
+	now := time.Now()
+	o := opencodeDB(t, ocSession("s1", "null", "/a", now.Add(-time.Hour)), ocSession("vieille", "null", "/a", now.Add(-48*time.Hour)),
+		ocMessage(1, ocUser, ocText("un")))
+	o.processes = func(string) ([]process, error) { return nil, nil }
+	if list, err := o.sessions(); err != nil || len(list) != 0 {
+		t.Errorf("sans --recent : %+v, %v", list, err)
+	}
+	o.keep = 24 * time.Hour
+	for range 2 {
+		list, err := o.sessions()
+		if err != nil || len(list) != 1 || list[0].Status != "closed" || list[0].Activity.Prompt != "un" {
+			t.Errorf("sessions = %+v, %v", list, err)
+		}
 	}
 }
 

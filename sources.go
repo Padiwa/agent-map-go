@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"slices"
+	"time"
 )
 
 type snapshot struct {
@@ -25,8 +26,19 @@ type sources struct {
 	claude   []Session // dernière liste reçue, gardée en cas d'erreur
 }
 
-func newSources() *sources {
-	return &sources{logs: &Reader{logs: map[string]*history{}}, pi: newPiSource(), opencode: newOpencodeSource()}
+// newSources prépare la lecture ; keep est l'ancienneté maximale des sessions
+// fermées à montrer (0 : seulement les sessions ouvertes).
+func newSources(keep time.Duration) *sources {
+	s := &sources{logs: &Reader{logs: map[string]*history{}}, pi: newPiSource(), opencode: newOpencodeSource()}
+	s.pi.keep, s.opencode.keep = keep, keep
+	return s
+}
+
+func closedLast(s Session) int {
+	if s.Status == "closed" {
+		return 1
+	}
+	return 0
 }
 
 func (s *sources) load(all bool) snapshot {
@@ -46,6 +58,9 @@ func (s *sources) load(all bool) snapshot {
 		err = opencodeErr
 	}
 	merged := slices.Concat(s.claude, s.pi.sessions(), opencode)
+	slices.SortStableFunc(merged, func(a, b Session) int { // les projets actifs d'abord
+		return closedLast(a) - closedLast(b)
+	})
 	for i := range merged {
 		merged[i].Project = projectOf(merged[i].Cwd)
 		if merged[i].Activity.Branch == "" {

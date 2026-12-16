@@ -45,6 +45,7 @@ claude-map-go
 |---|---|
 | `--once` | affiche la carte une fois puis quitte (automatique si la sortie n'est pas un terminal) |
 | `--all` | inclut les sessions d'arrière-plan terminées |
+| `--recent 7d` | ajoute les sessions pi et opencode fermées depuis moins de 7 jours (`30m`, `12h`, `30d`…) |
 
 | Touche | Action |
 |---|---|
