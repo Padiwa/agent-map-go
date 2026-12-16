@@ -137,23 +137,23 @@ func lookOf(s Session, spin string) look {
 
 func stateOf(s Session, spin string) look {
 	switch {
-	case s.State == "failed":
+	case s.State == stateFailed:
 		return look{failed, "✗", red, "échec"}
-	case s.Status == "waiting" || s.State == "blocked":
+	case s.Status == statusWaiting || s.State == stateBlocked:
 		label := waitLabels[s.WaitingFor]
 		if label == "" {
 			label = "attend ta réponse"
 		}
 		return look{waiting, "●", yellow, label}
-	case s.Status == "busy" || s.State == "working":
+	case s.Status == statusBusy || s.State == stateWorking:
 		return look{busy, spin, cyan, "travaille"}
-	case s.Status == "closed":
+	case s.Status == statusClosed:
 		return look{closed, "◌", gray, "fermée"}
-	case s.Status == "new":
+	case s.Status == statusNew:
 		return look{idle, "○", gray, "ouverte, rien demandé pour l'instant"}
-	case s.Status == "unknown":
+	case s.Status == statusUnknown:
 		return look{idle, "○", gray, "ouverte (installe sqlite3 pour voir les détails)"}
-	case s.State == "stopped":
+	case s.State == stateStopped:
 		return look{idle, "■", gray, "arrêtée"}
 	}
 	return look{idle, "✓", green, "a fini, prête pour la suite"}
@@ -188,7 +188,7 @@ var agentColors = map[string]string{"claude": "38;5;173", "pi": "38;5;141", "ope
 
 // badge est l'étiquette de l'agent : pleine si la session est ouverte.
 func badge(s Session) seg {
-	if s.Status == "closed" {
+	if s.Status == statusClosed {
 		return sg(" "+s.Agent+" ", agentColors[s.Agent])
 	}
 	return sg(" "+s.Agent+" ", agentColors[s.Agent], inverse)

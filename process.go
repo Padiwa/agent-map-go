@@ -101,7 +101,7 @@ func openSessions(agent string, procs []process, procsErr error, records []recor
 		})
 		if i < 0 { // rien d'enregistré depuis l'ouverture
 			list = append(list, Session{ID: agent + "-" + strconv.Itoa(p.pid), Name: "nouvelle session", Agent: agent,
-				Cwd: p.cwd, PID: p.pid, StartedAt: p.started.UnixMilli(), Status: "new"})
+				Cwd: p.cwd, PID: p.pid, StartedAt: p.started.UnixMilli(), Status: statusNew})
 			continue
 		}
 		used[records[i].id] = true
@@ -114,7 +114,7 @@ func openSessions(agent string, procs []process, procsErr error, records []recor
 	for _, r := range records {
 		if !used[r.id] && time.Since(r.modified) < keep {
 			s := read(r, true)
-			s.Status, s.State, s.Estimated = "closed", "", false
+			s.Status, s.State, s.Estimated = statusClosed, "", false
 			list = append(list, s)
 		}
 	}

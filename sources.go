@@ -36,7 +36,7 @@ func newSources(keep time.Duration) *sources {
 }
 
 func closedLast(s Session) int {
-	if s.Status == "closed" {
+	if s.Status == statusClosed {
 		return 1
 	}
 	return 0

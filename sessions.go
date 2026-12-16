@@ -15,6 +15,24 @@ import (
 	"time"
 )
 
+// Valeurs de Session.Status. Les trois premières viennent de Claude Code.
+const (
+	statusWaiting = "waiting"
+	statusBusy    = "busy"
+	statusIdle    = "idle"
+	statusClosed  = "closed"
+	statusNew     = "new"     // ouverte, rien d'enregistré
+	statusUnknown = "unknown" // ouverte, détails illisibles
+)
+
+// Valeurs de Session.State, données par Claude Code pour l'arrière-plan.
+const (
+	stateFailed  = "failed"
+	stateBlocked = "blocked"
+	stateWorking = "working"
+	stateStopped = "stopped"
+)
+
 // Session est une session d'agent. Les champs JSON sont ceux de « claude agents --json ».
 type Session struct {
 	ID         string `json:"id"`
@@ -202,7 +220,7 @@ func (r *Reader) closed(announced []Session, keep time.Duration) (list []Session
 		if a.Prompt == "" { // ouverte puis fermée sans rien demander
 			continue
 		}
-		list = append(list, Session{SessionID: id, Name: a.Title, Agent: "claude", Cwd: r.logs[id].cwd, Status: "closed", Activity: a})
+		list = append(list, Session{SessionID: id, Name: a.Title, Agent: "claude", Cwd: r.logs[id].cwd, Status: statusClosed, Activity: a})
 	}
 	return list
 }

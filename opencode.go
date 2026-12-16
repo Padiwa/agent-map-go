@@ -59,7 +59,7 @@ func (o *opencodeSource) sessions() ([]Session, error) {
 	if errors.Is(err, exec.ErrNotFound) {
 		list := openSessions("opencode", procs, procsErr, nil, 0, nil)
 		for i := range list {
-			list[i].Name, list[i].Status = "session opencode", "unknown"
+			list[i].Name, list[i].Status = "session opencode", statusUnknown
 		}
 		return list, nil
 	}
@@ -247,16 +247,16 @@ func (r opencodeRow) fill(s *Session) {
 
 	switch {
 	case r.Role == "user":
-		s.Status = "busy"
+		s.Status = statusBusy
 	case r.Role != "assistant" || strings.Contains(r.Error, "Aborted"):
-		s.Status = "idle"
+		s.Status = statusIdle
 	case r.Error != "":
-		s.State = "failed"
+		s.State = stateFailed
 	case r.Completed == 0 && asking:
-		s.Status = "waiting"
+		s.Status = statusWaiting
 	case r.Completed == 0 || r.Finish == "tool-calls":
-		s.Status = "busy"
+		s.Status = statusBusy
 	default:
-		s.Status = "idle"
+		s.Status = statusIdle
 	}
 }
