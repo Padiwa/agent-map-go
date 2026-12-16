@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -341,33 +340,24 @@ func (s Session) activity() time.Time {
 func draw(list []Session, cols int, compact bool, spin, selected string, sort sorting) drawing {
 	groups, order := map[string][]Session{}, []string{}
 	nameW := 0
-	nameOf := func(p string) string { return cut(clean(filepath.Base(p)), 22) }
 	for _, s := range list {
 		if groups[s.Project] == nil {
 			order = append(order, s.Project)
-			nameW = max(nameW, width(nameOf(s.Project)))
+			nameW = max(nameW, width(projectName(s.Project)))
 		}
 		groups[s.Project] = append(groups[s.Project], s)
 	}
 	// Avec plusieurs agents, on précise lequel fait tourner chaque session.
-	tag := slices.ContainsFunc(list, func(s Session) bool { return s.Agent != list[0].Agent })
+	tag := severalAgents(list)
 	root := " Agents "
 	if len(list) > 0 && !tag {
 		root = " " + agentName(list[0].Agent) + " "
 	}
 	room := max(16, cols-width(root)-nameW-13)
-	colors := map[string]string{} // un projet garde sa couleur quand le tri change
-	for i, p := range order {
-		colors[p] = palette[i%len(palette)]
-	}
+	colors := projectColors(list)
 	switch sort {
 	case byName:
-		slices.SortStableFunc(order, func(a, b string) int {
-			if c := strings.Compare(strings.ToLower(nameOf(a)), strings.ToLower(nameOf(b))); c != 0 {
-				return c
-			}
-			return strings.Compare(a, b)
-		})
+		slices.SortStableFunc(order, compareProjects)
 	case byActivity:
 		latest := map[string]time.Time{}
 		for _, s := range list {
@@ -396,7 +386,7 @@ func draw(list []Session, cols int, compact bool, spin, selected string, sort so
 		for _, s := range g {
 			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected, tag))
 		}
-		n := nameOf(p)
+		n := projectName(p)
 		label := paint(" "+n+strings.Repeat(" ", nameW-width(n)+1), bold, inverse, color)
 		kids = append(kids, branch(label, nameW+2, leaves, color, !compact))
 	}

@@ -24,6 +24,8 @@ type ui struct {
 	detailScroll int  // dans la fiche
 
 	order   sorting
+	asList  bool      // vue en liste au lieu de l'arbre
+	tabs    int       // colonne où commence le choix de la vue, 0 s'il est caché
 	form    *form     // saisie d'un nouvel agent
 	ask     *question // confirmation en attente
 	notice  string    // résultat de la dernière action, jusqu'à la touche suivante
@@ -125,6 +127,10 @@ func (u *ui) handle(e event) bool {
 			u.stopAgent()
 		case 'n':
 			u.newAgent()
+		case 'v':
+			if !u.opened {
+				u.view(!u.asList)
+			}
 		case 's':
 			if !u.opened {
 				u.order = (u.order + 1) % sorting(len(sortLabels))
@@ -157,6 +163,11 @@ func (u *ui) handle(e event) bool {
 			u.open(u.selected)
 		}
 	case click:
+		if e.y == 1 && u.tabs > 0 && e.x >= u.tabs && e.x < u.tabs+width(treeTab+listTab) {
+			u.opened = false
+			u.view(e.x >= u.tabs+width(treeTab))
+			return false
+		}
 		row, line := e.y-1-top, e.y-1-top+u.scroll
 		if !u.opened && row >= 0 && row < u.space && line < len(u.shown.owners) && e.x > u.shown.left {
 			u.open(u.shown.owners[line])
@@ -203,6 +214,30 @@ func (u *ui) newAgent() {
 		dir = s.Project
 	}
 	u.form = &form{fields: [2]string{shortPath(dir), ""}}
+}
+
+const treeTab, listTab = " arbre ", " liste "
+
+func (u *ui) view(asList bool) {
+	u.asList, u.follow, u.scroll = asList, true, 0
+}
+
+// header ajoute aux compteurs le choix de la vue, cliquable.
+func (u *ui) header() []seg {
+	h := header(u.list)
+	if u.tabs = 0; u.form != nil || len(u.list) == 0 {
+		return h
+	}
+	h = append(h, sg("   "))
+	u.tabs = 1
+	for _, s := range h {
+		u.tabs += width(s.text)
+	}
+	tree, list := []string{bold, inverse}, []string{gray}
+	if u.asList {
+		tree, list = list, tree
+	}
+	return append(h, sg(treeTab, tree...), sg(listTab, list...))
 }
 
 // keysHelp rappelle les actions possibles sur la session choisie.
@@ -257,8 +292,10 @@ func (u *ui) screen(cols, rows int) []string {
 		case u.loaded && len(u.list) == 0:
 			lines = []string{none}
 		case u.loaded:
-			help += u.keysHelp() + " · s trier · ↑↓ choisir · → ou clic fiche"
-			if u.shown = draw(u.list, cols, false, spin, u.selected, u.order); len(u.shown.lines) > u.space {
+			help += u.keysHelp() + " · v vue · s trier · ↑↓ choisir · → ou clic fiche"
+			if u.asList {
+				u.shown = drawList(u.list, cols-1, spin, u.selected, u.order)
+			} else if u.shown = draw(u.list, cols, false, spin, u.selected, u.order); len(u.shown.lines) > u.space {
 				u.shown = draw(u.list, cols, true, spin, u.selected, u.order)
 			}
 			lines = u.shown.lines
@@ -285,7 +322,7 @@ func (u *ui) screen(cols, rows int) []string {
 	case u.err != nil:
 		foot = sg(" ⚠ "+u.err.Error(), red)
 	}
-	screen := append([]string{fit(cols-1, header(u.list)...), ""}, lines[*scroll:min(len(lines), *scroll+u.space)]...)
+	screen := append([]string{fit(cols-1, u.header()...), ""}, lines[*scroll:min(len(lines), *scroll+u.space)]...)
 	for len(screen) < rows-1 {
 		screen = append(screen, "")
 	}
