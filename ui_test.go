@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Padiwa/agent-map-go/internal/text"
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 func TestParseInput(t *testing.T) {
@@ -43,9 +46,11 @@ func testUI() *ui {
 		list[i].SessionID = list[i].Name
 	}
 	u := &ui{}
-	u.update(snapshot{list: list})
+	u.update(sessions.Snapshot{Sessions: list})
 	return u
 }
+
+var ansi = text.ANSI
 
 func plain(lines []string) string { return ansi.ReplaceAllString(strings.Join(lines, "\n"), "") }
 
@@ -150,11 +155,11 @@ func TestArrows(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	u := testUI()
 	u.open("repos")
-	u.update(snapshot{list: u.list, err: errors.New("panne")})
+	u.update(sessions.Snapshot{Sessions: u.list, Err: errors.New("panne")})
 	if !u.opened || !strings.Contains(plain(u.screen(120, 40)), "⚠ panne") {
 		t.Error("une erreur doit garder la fiche et s'afficher")
 	}
-	u.update(snapshot{list: u.list[1:]})
+	u.update(sessions.Snapshot{Sessions: u.list[1:]})
 	if u.opened || u.err != nil {
 		t.Error("une session disparue doit refermer la fiche")
 	}
@@ -180,10 +185,10 @@ func TestWrap(t *testing.T) {
 }
 
 func TestDetail(t *testing.T) {
-	s := Session{Name: "panier", Agent: "claude", SessionID: "s1", Cwd: "/x/boutique", Status: "busy", Kind: "interactive", PID: 42,
-		Activity: Activity{Prompt: "Simplifie " + strings.Repeat("encore ", 40), Reply: "Je regarde", Branch: "main",
+	s := sessions.Session{Name: "panier", Agent: "claude", SessionID: "s1", Cwd: "/x/boutique", Status: "busy", Kind: "interactive", PID: 42,
+		Activity: sessions.Activity{Prompt: "Simplifie " + strings.Repeat("encore ", 40), Reply: "Je regarde", Branch: "main",
 			Model: "claude-opus-5-5", Effort: "medium", Context: 84200, Tools: []string{"Edit panier.go"},
-			Tasks: []Task{{Name: "Isoler", Status: "completed"}, {Name: "Tester", Status: "in_progress"}}}}
+			Tasks: []sessions.Task{{Name: "Isoler", Status: "completed"}, {Name: "Tester", Status: "in_progress"}}}}
 	text := plain(detail(s, 80, "*"))
 	for _, want := range []string{"*  claude  panier  travaille", "opus-5-5 · effort medium", "84k tokens", "interactive · PID 42",
 		"Je regarde", "Tâches 1/2", "✓ Isoler", "▶ Tester", "→ Edit panier.go"} {
@@ -198,15 +203,17 @@ func TestDetail(t *testing.T) {
 			}
 		}
 	}
-	if text := plain(detail(Session{SessionID: "s2"}, 80, "*")); strings.Contains(text, "Branche") || strings.Contains(text, "Tâches") {
+	if text := plain(detail(sessions.Session{SessionID: "s2"}, 80, "*")); strings.Contains(text, "Branche") || strings.Contains(text, "Tâches") {
 		t.Errorf("les informations absentes ne doivent pas s'afficher :\n%s", text)
 	}
 }
 
 func TestSort(t *testing.T) {
-	ago := func(h int) Activity { return Activity{Last: time.Now().Add(-time.Duration(h) * time.Hour)} }
+	ago := func(h int) sessions.Activity {
+		return sessions.Activity{Last: time.Now().Add(-time.Duration(h) * time.Hour)}
+	}
 	u := &ui{}
-	u.update(snapshot{list: []Session{
+	u.update(sessions.Snapshot{Sessions: []sessions.Session{
 		{SessionID: "z-vieille", Name: "z-vieille", Project: "/p/zoo", Status: "waiting", Activity: ago(5)},
 		{SessionID: "z-recente", Name: "z-recente", Project: "/p/zoo", Status: "idle", Activity: ago(2)},
 		{SessionID: "b", Name: "b", Project: "/p/Banane", Status: "idle", Activity: ago(9)},

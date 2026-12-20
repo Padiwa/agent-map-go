@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Padiwa/agent-map-go/sessions"
 	"golang.org/x/term"
 )
 
@@ -64,8 +65,8 @@ func (a *app) reload() {
 }
 
 // watch charge les sessions régulièrement, et dès qu'on le demande.
-func watch(load func() snapshot, refresh <-chan struct{}) <-chan snapshot {
-	snaps := make(chan snapshot)
+func watch(load func() sessions.Snapshot, refresh <-chan struct{}) <-chan sessions.Snapshot {
+	snaps := make(chan sessions.Snapshot)
 	go func() {
 		for {
 			snaps <- load()
@@ -78,7 +79,7 @@ func watch(load func() snapshot, refresh <-chan struct{}) <-chan snapshot {
 	return snaps
 }
 
-func live(src *sources, all bool, out int) {
+func live(src *sessions.Sources, all bool, out int) {
 	t := &terminal{in: int(os.Stdin.Fd())}
 	t.enter()
 	defer t.leave()
@@ -97,7 +98,7 @@ func live(src *sources, all bool, out int) {
 		return err
 	}
 	keys, handled := readKeys(os.Stdin)
-	snaps := watch(func() snapshot { return src.load(all) }, a.refresh)
+	snaps := watch(func() sessions.Snapshot { return src.Load(all) }, a.refresh)
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
 	for {

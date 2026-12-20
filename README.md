@@ -138,6 +138,28 @@ Comme pour pi, les sessions ouvertes sont déduites des processus et l'état est
 
 Les demandes d'autorisation ne sont pas reconnues, et les sessions lancées depuis `opencode serve` ou `opencode web` ne sont pas affichées.
 
+## Utiliser comme bibliothèque
+
+La lecture des sessions est un paquet Go, `sessions`, qu'un autre programme peut importer :
+
+```go
+import "github.com/Padiwa/agent-map-go/sessions"
+
+src := sessions.NewSources(0) // 7*24*time.Hour pour ajouter les sessions fermées depuis moins de 7 jours
+snap := src.Load(false)       // true : comme --all
+if snap.Err != nil {
+	log.Print(snap.Err) // snap.Sessions peut quand même être remplie
+}
+for _, s := range snap.Sessions {
+	done, total := s.Activity.Progress()
+	fmt.Println(s.Agent, s.Title(), s.Status, s.Activity.Tool, done, total)
+}
+```
+
+Garde la même `Sources` d'un chargement à l'autre : elle ne relit que ce qui est nouveau. `Session.Estimated` vaut `true` quand l'état est déduit (le « ? » de la carte, pour pi et opencode). Le reste est décrit par `go doc github.com/Padiwa/agent-map-go/sessions`.
+
+Le paquet est sous AGPL comme le reste du dépôt : un programme qui l'importe doit respecter cette licence.
+
 ## Licence
 
 Copyright (C) 2026 cmsassot. Logiciel libre sous licence [GNU AGPL](LICENSE), version 3 ou ultérieure (`AGPL-3.0-or-later`), fourni sans aucune garantie.

@@ -4,17 +4,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
-func listSample() []Session {
+func listSample() []sessions.Session {
 	last := func(m int) time.Time { return time.Now().Add(-time.Duration(m) * time.Minute) }
-	return []Session{
-		{SessionID: "1", Name: "articles", Agent: "opencode", Project: "/p/blog", Status: "idle", Estimated: true, Activity: Activity{Prompt: "Corrige les fautes", Last: last(5)}},
-		{SessionID: "2", Name: "api-auth", Agent: "claude", Project: "/p/boutique", Status: "waiting", WaitingFor: "permission prompt", Activity: Activity{Prompt: "Ajoute la connexion", Last: last(2)}},
-		{SessionID: "3", Name: "refonte-panier", Agent: "pi", Project: "/p/boutique", Status: "busy", Estimated: true, Activity: Activity{Tool: "edit panier.go", Last: last(0),
-			Tasks: []Task{{Status: "completed"}, {Status: "completed"}, {Status: "completed"}, {}, {}}}},
-		{SessionID: "4", Name: "theme", Agent: "opencode", Project: "/p/blog", Status: "closed", Activity: Activity{Prompt: "Change les couleurs", Last: last(3 * 24 * 60)}},
-		{SessionID: "5", Name: "日本語 " + strings.Repeat("long ", 20), Agent: "claude", Project: "/p/Atelier", Status: "idle", Activity: Activity{Prompt: "Range", Last: last(60)}},
+	return []sessions.Session{
+		{SessionID: "1", Name: "articles", Agent: "opencode", Project: "/p/blog", Status: "idle", Estimated: true, Activity: sessions.Activity{Prompt: "Corrige les fautes", Last: last(5)}},
+		{SessionID: "2", Name: "api-auth", Agent: "claude", Project: "/p/boutique", Status: "waiting", WaitingFor: "permission prompt", Activity: sessions.Activity{Prompt: "Ajoute la connexion", Last: last(2)}},
+		{SessionID: "3", Name: "refonte-panier", Agent: "pi", Project: "/p/boutique", Status: "busy", Estimated: true, Activity: sessions.Activity{Tool: "edit panier.go", Last: last(0),
+			Tasks: []sessions.Task{{Status: "completed"}, {Status: "completed"}, {Status: "completed"}, {}, {}}}},
+		{SessionID: "4", Name: "theme", Agent: "opencode", Project: "/p/blog", Status: "closed", Activity: sessions.Activity{Prompt: "Change les couleurs", Last: last(3 * 24 * 60)}},
+		{SessionID: "5", Name: "日本語 " + strings.Repeat("long ", 20), Agent: "claude", Project: "/p/Atelier", Status: "idle", Activity: sessions.Activity{Prompt: "Range", Last: last(60)}},
 	}
 }
 
@@ -56,10 +58,10 @@ func TestDrawList(t *testing.T) {
 
 func TestSameOrderInBothViews(t *testing.T) {
 	now := time.Now()
-	s := func(id, status string, startedAgo, lastAgo time.Duration) Session {
-		return Session{SessionID: id, Project: "/p", Status: status, StartedAt: now.Add(-startedAgo).UnixMilli(), Activity: Activity{Last: now.Add(-lastAgo)}}
+	s := func(id, status string, startedAgo, lastAgo time.Duration) sessions.Session {
+		return sessions.Session{SessionID: id, Project: "/p", Status: status, StartedAt: now.Add(-startedAgo).UnixMilli(), Activity: sessions.Activity{Last: now.Add(-lastAgo)}}
 	}
-	list := []Session{
+	list := []sessions.Session{
 		s("calme", "idle", time.Hour, 50*time.Minute), s("active", "idle", 5*time.Hour, time.Minute),
 		s("travail-2", "busy", time.Hour, 0), s("travail-1", "busy", 2*time.Hour, time.Second),
 	}
@@ -74,7 +76,7 @@ func TestSameOrderInBothViews(t *testing.T) {
 
 func TestSwitchView(t *testing.T) {
 	u := &ui{}
-	u.update(snapshot{list: listSample()})
+	u.update(sessions.Snapshot{Sessions: listSample()})
 	screen := func() string { return plain(u.screen(120, 30)) }
 	clickOn := func(word string) {
 		before, _, ok := strings.Cut(strings.Split(screen(), "\n")[0], word)

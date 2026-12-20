@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 func testApp(lend func(*command) error) *app {
@@ -72,7 +74,7 @@ func TestReadKeysWaits(t *testing.T) {
 
 func TestWatchRefresh(t *testing.T) {
 	refresh := make(chan struct{}, 1)
-	snaps := watch(func() snapshot { return snapshot{} }, refresh)
+	snaps := watch(func() sessions.Snapshot { return sessions.Snapshot{} }, refresh)
 	<-snaps
 	refresh <- struct{}{}
 	select {

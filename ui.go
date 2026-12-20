@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"slices"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 const (
@@ -12,7 +14,7 @@ const (
 
 // ui est l'état de l'affichage interactif : la carte, ou la fiche d'une session.
 type ui struct {
-	list   []Session
+	list   []sessions.Session
 	err    error
 	loaded bool
 	frame  int
@@ -51,9 +53,9 @@ func (u *ui) say(text string, err error) {
 	}
 }
 
-func (u *ui) update(s snapshot) {
-	u.list, u.err = s.list, s.err
-	u.loaded = u.loaded || s.err == nil || len(s.list) > 0
+func (u *ui) update(s sessions.Snapshot) {
+	u.list, u.err = s.Sessions, s.Err
+	u.loaded = u.loaded || s.Err == nil || len(s.Sessions) > 0
 	if _, ok := u.current(); !ok { // la session a disparu
 		u.selected, u.opened = "", false
 	}
@@ -62,10 +64,10 @@ func (u *ui) update(s snapshot) {
 	}
 }
 
-func (u *ui) current() (Session, bool) {
-	i := slices.IndexFunc(u.list, func(s Session) bool { return s.key() == u.selected })
+func (u *ui) current() (sessions.Session, bool) {
+	i := slices.IndexFunc(u.list, func(s sessions.Session) bool { return s.Key() == u.selected })
 	if u.selected == "" || i < 0 {
-		return Session{}, false
+		return sessions.Session{}, false
 	}
 	return u.list[i], true
 }
@@ -206,7 +208,7 @@ func (u *ui) navigate(a action) {
 }
 
 // chosen donne la session choisie, ou rappelle comment en choisir une.
-func (u *ui) chosen() (Session, bool) {
+func (u *ui) chosen() (sessions.Session, bool) {
 	s, ok := u.current()
 	if !ok {
 		u.say("choisis d'abord une session avec ↑↓", nil)
@@ -224,7 +226,7 @@ func (u *ui) openAgent() {
 	case err != nil:
 		u.say("", err)
 	case maybeOpen(s, u.list):
-		u.ask = &question{"« " + cut(s.title(), 30) + " » est peut-être déjà ouverte ailleurs. L'ouvrir ?", s.key(), c}
+		u.ask = &question{"« " + cut(s.Title(), 30) + " » est peut-être déjà ouverte ailleurs. L'ouvrir ?", s.Key(), c}
 	default:
 		u.request = &c
 	}
@@ -240,7 +242,7 @@ func (u *ui) stopAgent() {
 		u.say("", err)
 		return
 	}
-	u.ask = &question{"Arrêter « " + cut(s.title(), 40) + " » ?", s.key(), c}
+	u.ask = &question{"Arrêter « " + cut(s.Title(), 40) + " » ?", s.Key(), c}
 }
 
 // newAgent propose le projet de la session choisie, sinon le dossier actuel.

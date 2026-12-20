@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 var groupTitles = [...]string{waiting: "À DÉBLOQUER", failed: "EN ÉCHEC", busy: "EN COURS", idle: "AU REPOS", closed: "FERMÉES"}
@@ -12,7 +14,7 @@ var groupTitles = [...]string{waiting: "À DÉBLOQUER", failed: "EN ÉCHEC", bus
 func projectName(p string) string { return cut(clean(filepath.Base(p)), 22) }
 
 // projectColors donne à chaque projet une couleur qui ne dépend ni du tri ni de la vue.
-func projectColors(list []Session) map[string]string {
+func projectColors(list []sessions.Session) map[string]string {
 	colors := map[string]string{}
 	for _, s := range list {
 		if colors[s.Project] == "" {
@@ -23,8 +25,8 @@ func projectColors(list []Session) map[string]string {
 }
 
 // severalAgents indique s'il faut préciser quel agent fait tourner chaque session.
-func severalAgents(list []Session) bool {
-	return slices.ContainsFunc(list, func(s Session) bool { return s.Agent != list[0].Agent })
+func severalAgents(list []sessions.Session) bool {
+	return slices.ContainsFunc(list, func(s sessions.Session) bool { return s.Agent != list[0].Agent })
 }
 
 func pad(s string, size int) string {
@@ -34,10 +36,10 @@ func pad(s string, size int) string {
 
 // drawList dessine une ligne par session : groupées par urgence avec le tri par
 // état, sinon à la suite.
-func drawList(list []Session, cols int, spin, selected string, sort sorting) drawing {
+func drawList(list []sessions.Session, cols int, spin, selected string, sort sorting) drawing {
 	colors, tag := projectColors(list), severalAgents(list)
 	list = slices.Clone(list)
-	slices.SortStableFunc(list, func(a, b Session) int {
+	slices.SortStableFunc(list, func(a, b sessions.Session) int {
 		if c := compareProjects(a.Project, b.Project); sort == byName && c != 0 {
 			return c
 		}
@@ -48,7 +50,7 @@ func drawList(list []Session, cols int, spin, selected string, sort sorting) dra
 	projectW, agentW, titleW := 0, 0, 0
 	for _, s := range list {
 		projectW = max(projectW, width(projectName(s.Project)))
-		titleW = max(titleW, width(s.title()))
+		titleW = max(titleW, width(s.Title()))
 		if tag {
 			agentW = max(agentW, width(badge(s).text)+2)
 		}
@@ -82,29 +84,29 @@ func drawList(list []Session, cols int, spin, selected string, sort sorting) dra
 			b := badge(s)
 			segs = append(segs, b, sg(strings.Repeat(" ", agentW-width(b.text))))
 		}
-		title := cut(s.title(), titleW)
+		title := cut(s.Title(), titleW)
 		name := sg(title, nameStyle(l))
-		if s.key() == selected {
+		if s.Key() == selected {
 			name = sg(title, bold, inverse)
 		}
 		segs = append(segs, name, sg(strings.Repeat(" ", titleW-width(title)+2)))
 		text, style := rowInfo(s, l)
 		age := ""
-		if at := s.activity(); !at.IsZero() && l.kind != busy {
+		if at := s.LastActive(); !at.IsZero() && l.kind != busy {
 			age = ago(at)
 		}
 		segs = append(segs, sg(pad(text, infoW), style), sg(strings.Repeat(" ", max(0, ageW-width(age)))+age, gray))
-		add(fit(cols, segs...), s.key())
+		add(fit(cols, segs...), s.Key())
 	}
 	return d
 }
 
 // rowInfo choisit l'information la plus utile selon l'état.
-func rowInfo(s Session, l look) (text, color string) {
+func rowInfo(s sessions.Session, l look) (text, color string) {
 	a := s.Activity
 	switch {
 	case l.kind == busy:
-		if done, total := a.progress(); total > 0 {
+		if done, total := a.Progress(); total > 0 {
 			full, empty := progressBar(done, total)
 			text = full + empty + fmt.Sprintf(" %d/%d ", done, total)
 		}

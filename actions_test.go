@@ -7,23 +7,25 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 func TestCommands(t *testing.T) {
-	bg := Session{Agent: "claude", Kind: "background", ID: "ab12", SessionID: "s1"}
+	bg := sessions.Session{Agent: "claude", Kind: "background", ID: "ab12", SessionID: "s1"}
 	tests := []struct {
 		name       string
-		s          Session
+		s          sessions.Session
 		open, stop string // vide : refusé
 	}{
 		{"claude en arrière-plan", bg, "claude attach ab12", "claude stop ab12"},
-		{"claude interactive", Session{Agent: "claude", Kind: "interactive", SessionID: "s1", Status: "idle"}, "", ""},
-		{"identifiant en forme d'option", Session{Agent: "claude", Kind: "background", ID: "--all"}, "", ""},
-		{"claude fermée", Session{Agent: "claude", SessionID: "s1", Status: "closed"}, "claude --resume s1", ""},
-		{"pi fermée", Session{Agent: "pi", SessionID: "p1", Status: "closed"}, "pi --session p1", ""},
-		{"pi ouverte", Session{Agent: "pi", SessionID: "p1", Status: "idle"}, "", ""},
-		{"opencode fermée", Session{Agent: "opencode", SessionID: "ses_1", Status: "closed"}, "opencode --session ses_1", ""},
-		{"sans identifiant", Session{Agent: "pi", Status: "closed"}, "", ""},
+		{"claude interactive", sessions.Session{Agent: "claude", Kind: "interactive", SessionID: "s1", Status: "idle"}, "", ""},
+		{"identifiant en forme d'option", sessions.Session{Agent: "claude", Kind: "background", ID: "--all"}, "", ""},
+		{"claude fermée", sessions.Session{Agent: "claude", SessionID: "s1", Status: "closed"}, "claude --resume s1", ""},
+		{"pi fermée", sessions.Session{Agent: "pi", SessionID: "p1", Status: "closed"}, "pi --session p1", ""},
+		{"pi ouverte", sessions.Session{Agent: "pi", SessionID: "p1", Status: "idle"}, "", ""},
+		{"opencode fermée", sessions.Session{Agent: "opencode", SessionID: "ses_1", Status: "closed"}, "opencode --session ses_1", ""},
+		{"sans identifiant", sessions.Session{Agent: "pi", Status: "closed"}, "", ""},
 	}
 	text := func(c command, err error) string {
 		if err != nil {
@@ -49,7 +51,7 @@ func typeText(u *ui, s string) {
 
 func actionUI() *ui {
 	u := &ui{}
-	u.update(snapshot{list: []Session{
+	u.update(sessions.Snapshot{Sessions: []sessions.Session{
 		{Agent: "claude", Kind: "background", ID: "ab12", SessionID: "fond", Name: "fond", Status: "busy"},
 		{Agent: "pi", SessionID: "ouverte", Name: "ouverte", Cwd: "/b", Status: "new"},
 		{Agent: "pi", SessionID: "libre", Name: "libre", Cwd: "/a", Status: "closed"},
@@ -78,7 +80,7 @@ func TestStopNeedsConfirmation(t *testing.T) {
 	}
 	u.request = nil
 	typeText(u, "x")
-	if u.update(snapshot{list: u.list[1:]}); u.ask != nil {
+	if u.update(sessions.Snapshot{Sessions: u.list[1:]}); u.ask != nil {
 		t.Error("la session a disparu : la question aussi")
 	}
 }

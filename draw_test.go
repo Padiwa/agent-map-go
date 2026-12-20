@@ -5,41 +5,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
-
-func TestClean(t *testing.T) {
-	if got := clean("\x1b[31mrouge\x1b[0m\t et\r\n  \x07bleu "); got != "rouge et bleu" {
-		t.Errorf("clean = %q", got)
-	}
-}
-
-func TestWidth(t *testing.T) {
-	for s, want := range map[string]int{"": 0, "abc": 3, "été": 3, "e\u0301": 1, "日本": 4, "🚀": 2} {
-		if got := width(s); got != want {
-			t.Errorf("width(%q) = %d, attendu %d", s, got, want)
-		}
-	}
-}
-
-func TestCut(t *testing.T) {
-	tests := []struct {
-		s     string
-		limit int
-		want  string
-	}{
-		{"bonjour", 7, "bonjour"},
-		{"bonjour", 4, "bon…"},
-		{"bonjour", 1, "…"},
-		{"bonjour", 0, ""},
-		{"bonjour", -3, ""},
-		{"日本語", 4, "日…"},
-	}
-	for _, tt := range tests {
-		if got := cut(tt.s, tt.limit); got != tt.want {
-			t.Errorf("cut(%q, %d) = %q, attendu %q", tt.s, tt.limit, got, tt.want)
-		}
-	}
-}
 
 func TestFit(t *testing.T) {
 	got := fit(6, sg("abc", red), sg("defgh"), sg("perdu"))
@@ -64,19 +32,19 @@ func TestAgo(t *testing.T) {
 
 func TestLookOf(t *testing.T) {
 	tests := []struct {
-		s     Session
+		s     sessions.Session
 		kind  int
 		label string
 	}{
-		{Session{State: "failed", Status: "busy"}, failed, "échec"},
-		{Session{Status: "waiting", WaitingFor: "permission prompt"}, waiting, "attend une autorisation"},
-		{Session{Status: "waiting", WaitingFor: "inconnu"}, waiting, "attend ta réponse"},
-		{Session{State: "blocked"}, waiting, "attend ta réponse"},
-		{Session{Status: "busy"}, busy, "travaille"},
-		{Session{State: "working"}, busy, "travaille"},
-		{Session{State: "stopped"}, idle, "arrêtée"},
-		{Session{Status: "closed"}, closed, "fermée"},
-		{Session{Status: "idle"}, idle, "a fini, prête pour la suite"},
+		{sessions.Session{State: "failed", Status: "busy"}, failed, "échec"},
+		{sessions.Session{Status: "waiting", WaitingFor: "permission prompt"}, waiting, "attend une autorisation"},
+		{sessions.Session{Status: "waiting", WaitingFor: "inconnu"}, waiting, "attend ta réponse"},
+		{sessions.Session{State: "blocked"}, waiting, "attend ta réponse"},
+		{sessions.Session{Status: "busy"}, busy, "travaille"},
+		{sessions.Session{State: "working"}, busy, "travaille"},
+		{sessions.Session{State: "stopped"}, idle, "arrêtée"},
+		{sessions.Session{Status: "closed"}, closed, "fermée"},
+		{sessions.Session{Status: "idle"}, idle, "a fini, prête pour la suite"},
 	}
 	for _, tt := range tests {
 		if l := lookOf(tt.s, "*"); l.kind != tt.kind || l.label != tt.label {
@@ -86,25 +54,38 @@ func TestLookOf(t *testing.T) {
 }
 
 func TestHeader(t *testing.T) {
-	list := []Session{{Status: "waiting"}, {Status: "busy"}, {Status: "busy"}, {Status: "idle"}}
+	list := []sessions.Session{{Status: "waiting"}, {Status: "busy"}, {Status: "busy"}, {Status: "idle"}}
 	got := clean(fit(200, header(list)...))
 	if want := "1 à débloquer 2 en cours 1 au repos"; got != want {
 		t.Errorf("header = %q, attendu %q", got, want)
 	}
-	got = clean(fit(200, header(append(list, Session{State: "failed"}))...))
+	got = clean(fit(200, header(append(list, sessions.Session{State: "failed"}))...))
 	if !strings.HasSuffix(got, "1 en échec") {
 		t.Errorf("header = %q, échec absent", got)
 	}
 }
 
-func sample() []Session {
-	return []Session{
+func sample() []sessions.Session {
+	return []sessions.Session{
 		{Name: "repos", Project: "/x/boutique", Status: "idle", StartedAt: 1000},
 		{Name: "occupee", Project: "/x/boutique", Status: "busy", StartedAt: 3000,
-			Activity: Activity{Prompt: strings.Repeat("très long ", 20), Tool: "Edit panier.go", Tasks: []Task{{Status: "completed"}, {Status: "pending"}}}},
+			Activity: sessions.Activity{Prompt: strings.Repeat("très long ", 20), Tool: "Edit panier.go", Tasks: []sessions.Task{{Status: "completed"}, {Status: "pending"}}}},
 		{Name: "bloquee", Project: "/x/boutique", Status: "waiting", StartedAt: 4000},
 		{Name: "occupee-avant", Project: "/x/boutique", Status: "busy", StartedAt: 2000},
 		{Name: "日本語", Project: "/y/blog", Status: "idle"},
+	}
+}
+
+// TestDrawSources dessine les sessions que TestSources lit dans le paquet sessions.
+func TestDrawSources(t *testing.T) {
+	text := plain(draw([]sessions.Session{
+		{SessionID: "c1", Name: "un", Agent: "claude", Cwd: "/a", Project: "/a", Status: "idle"},
+		{SessionID: "p1", Name: "session p1", Agent: "pi", Cwd: "/a", Project: "/a", Status: "busy", Estimated: true},
+	}, 120, false, "*", "", byState).lines)
+	for _, want := range []string{" Agents ", " claude  un  a fini", " pi  session p1  travaille ?"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q absent de :\n%s", want, text)
+		}
 	}
 }
 
@@ -126,10 +107,10 @@ func TestDrawOrder(t *testing.T) {
 }
 
 func TestAgentAndClosedStyles(t *testing.T) {
-	list := []Session{
-		{Name: "a", Agent: "claude", Status: "idle", Activity: Activity{Prompt: "un"}},
+	list := []sessions.Session{
+		{Name: "a", Agent: "claude", Status: "idle", Activity: sessions.Activity{Prompt: "un"}},
 		{Name: "b", Agent: "pi", Status: "idle"},
-		{Name: "c", Agent: "opencode", Status: "closed", Activity: Activity{Prompt: "deux", Tasks: []Task{{Status: "completed"}}}},
+		{Name: "c", Agent: "opencode", Status: "closed", Activity: sessions.Activity{Prompt: "deux", Tasks: []sessions.Task{{Status: "completed"}}}},
 	}
 	lines := draw(list, 120, false, "*", "", byState).lines
 	text := strings.Join(lines, "\n")
@@ -149,7 +130,7 @@ func TestAgentAndClosedStyles(t *testing.T) {
 }
 
 func TestLongTitleKeepsState(t *testing.T) {
-	list := []Session{{Name: strings.Repeat("titre ", 30), SessionID: "s1", Status: "waiting"}}
+	list := []sessions.Session{{Name: strings.Repeat("titre ", 30), SessionID: "s1", Status: "waiting"}}
 	for _, selected := range []string{"", "s1"} {
 		if text := plain(draw(list, 100, false, "*", selected, byState).lines); !strings.Contains(text, "…") || !strings.Contains(text, "attend ta réponse") {
 			t.Errorf("l'état doit rester visible :\n%s", text)

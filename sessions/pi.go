@@ -1,4 +1,4 @@
-package main
+package sessions
 
 import (
 	"bufio"
@@ -91,7 +91,7 @@ func (p *piSource) sessions() []Session {
 	if err == nil && len(procs) == 0 && p.keep == 0 {
 		return nil
 	}
-	return openSessions("pi", procs, err, p.files(), p.keep, p.session)
+	return openSessions(AgentPi, procs, err, p.files(), p.keep, p.session)
 }
 
 func (p *piSource) session(f record, _ bool) Session {
@@ -101,10 +101,10 @@ func (p *piSource) session(f record, _ bool) Session {
 		p.logs[f.path] = h
 	}
 	h.each(h.add)
-	s := Session{SessionID: f.id, Name: h.Title, Agent: "pi", Cwd: f.cwd, Estimated: true,
+	s := Session{SessionID: f.id, Name: h.Title, Agent: AgentPi, Cwd: f.cwd, Estimated: true,
 		StartedAt: f.started.UnixMilli(), Status: h.status(), Activity: h.snapshot()}
 	if h.failed {
-		s.State = stateFailed
+		s.State = StateFailed
 	}
 	if s.Name == "" {
 		s.Name = "session " + f.id[max(0, len(f.id)-4):]
@@ -123,13 +123,13 @@ type piHistory struct {
 func (h *piHistory) status() string {
 	for _, name := range h.pending {
 		if name == "ask_user_question" {
-			return statusWaiting
+			return StatusWaiting
 		}
 	}
 	if h.working {
-		return statusBusy
+		return StatusBusy
 	}
-	return statusIdle
+	return StatusIdle
 }
 
 func (h *piHistory) add(line []byte) {
