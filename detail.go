@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 // wrap répartit un texte sur plusieurs lignes, en coupant les mots trop longs.
@@ -75,14 +77,14 @@ func tokens(n int) string {
 var kinds = map[string]string{"interactive": "interactive", "background": "arrière-plan"}
 
 // detail dessine la fiche d'une session. Une information absente n'est pas affichée.
-func detail(s Session, cols int, spin string) []string {
+func detail(s sessions.Session, cols int, spin string) []string {
 	const labelWidth = 11
 	a, l := s.Activity, lookOf(s, spin)
 	state := l.label
 	if !a.Last.IsZero() && l.kind != busy {
 		state += " · " + ago(a.Last)
 	}
-	lines := []string{fit(cols, sg(" "+l.icon+" ", l.color), badge(s), sg(" "+s.title(), nameStyle(l)), sg("  "+state, l.color)), ""}
+	lines := []string{fit(cols, sg(" "+l.icon+" ", l.color), badge(s), sg(" "+s.Title(), nameStyle(l)), sg("  "+state, l.color)), ""}
 	row := func(label, text string) {
 		for i, t := range wrap(text, cols-labelWidth-1) {
 			if i > 0 {
@@ -97,7 +99,7 @@ func detail(s Session, cols int, spin string) []string {
 		}
 	}
 
-	row("Agent", strings.TrimSpace(agentName(s.Agent)+" "+a.Version))
+	row("Agent", strings.TrimSpace(sessions.AgentName(s.Agent)+" "+a.Version))
 	if a.Title != s.Name {
 		row("Titre", a.Title)
 	}
@@ -113,14 +115,14 @@ func detail(s Session, cols int, spin string) []string {
 		pid = fmt.Sprintf("PID %d", s.PID)
 	}
 	row("Session", join(kinds[s.Kind], started, pid))
-	row("ID", clean(s.key()))
+	row("ID", clean(s.Key()))
 	gap()
 	row("Demande", a.Prompt)
 	gap()
 	row("Réponse", a.Reply)
 	gap()
 
-	if done, total := a.progress(); total > 0 {
+	if done, total := a.Progress(); total > 0 {
 		lines = append(lines, fit(cols, sg(fmt.Sprintf(" Tâches %d/%d", done, total), gray)))
 		for _, t := range a.Tasks {
 			icon, color := "○", gray

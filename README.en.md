@@ -138,6 +138,28 @@ As with pi, open sessions are inferred from processes and the status is followed
 
 Permission prompts are not detected, and sessions started from `opencode serve` or `opencode web` are not shown.
 
+## Using it as a library
+
+Session reading lives in a Go package, `sessions`, that another program can import:
+
+```go
+import "github.com/Padiwa/agent-map-go/sessions"
+
+src := sessions.NewSources(0) // 7*24*time.Hour to add sessions closed less than 7 days ago
+snap := src.Load(false)       // true: same as --all
+if snap.Err != nil {
+	log.Print(snap.Err) // snap.Sessions may still be filled
+}
+for _, s := range snap.Sessions {
+	done, total := s.Activity.Progress()
+	fmt.Println(s.Agent, s.Title(), s.Status, s.Activity.Tool, done, total)
+}
+```
+
+Keep the same `Sources` from one load to the next: it only reads what is new. `Session.Estimated` is `true` when the state is inferred (the "?" on the map, for pi and opencode). The rest is described by `go doc github.com/Padiwa/agent-map-go/sessions`; its comments, like its error messages, are in French.
+
+The package is under the AGPL like the rest of the repository: a program that imports it must comply with that license.
+
 ## License
 
 Copyright (C) 2026 cmsassot. Free software under the [GNU AGPL](LICENSE), version 3 or later (`AGPL-3.0-or-later`), provided without any warranty.

@@ -2,11 +2,12 @@ package main
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
+
+	"github.com/Padiwa/agent-map-go/internal/text"
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 const (
@@ -18,51 +19,15 @@ var palette = []string{cyan, magenta, blue, green, yellow}
 
 // ---------- texte ----------
 
-var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+// Le nettoyage et la mesure des textes sont partagés avec le paquet sessions.
 
-func clean(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, ansi.ReplaceAllString(s, ""))
-	return strings.Join(strings.Fields(s), " ")
-}
+func clean(s string) string { return text.Clean(s) }
 
-func runeWidth(c rune) int {
-	in := func(a, b rune) bool { return c >= a && c <= b }
-	switch {
-	case in(0x300, 0x36f), c == 0x200d, in(0xfe00, 0xfe0f):
-		return 0
-	case in(0x1100, 0x115f), in(0x2e80, 0xa4cf), in(0xac00, 0xd7a3), in(0xf900, 0xfaff), in(0xff00, 0xff60), in(0x1f300, 0x1faff):
-		return 2
-	}
-	return 1
-}
+func runeWidth(c rune) int { return text.RuneWidth(c) }
 
-func width(s string) (n int) {
-	for _, c := range s {
-		n += runeWidth(c)
-	}
-	return
-}
+func width(s string) int { return text.Width(s) }
 
-func cut(s string, limit int) string {
-	if limit <= 0 {
-		return ""
-	}
-	if width(s) <= limit {
-		return s
-	}
-	n := 0
-	for i, c := range s {
-		if n += runeWidth(c); n > limit-1 {
-			return s[:i] + "…"
-		}
-	}
-	return s
-}
+func cut(s string, limit int) string { return text.Cut(s, limit) }
 
 func paint(s string, codes ...string) string {
 	if len(codes) == 0 {
@@ -127,7 +92,7 @@ var waitLabels = map[string]string{
 	"dialog open":       "une fenêtre de dialogue est ouverte",
 }
 
-func lookOf(s Session, spin string) look {
+func lookOf(s sessions.Session, spin string) look {
 	l := stateOf(s, spin)
 	if s.Estimated {
 		l.label += " ?"
@@ -135,31 +100,31 @@ func lookOf(s Session, spin string) look {
 	return l
 }
 
-func stateOf(s Session, spin string) look {
+func stateOf(s sessions.Session, spin string) look {
 	switch {
-	case s.State == stateFailed:
+	case s.State == sessions.StateFailed:
 		return look{failed, "✗", red, "échec"}
-	case s.Status == statusWaiting || s.State == stateBlocked:
+	case s.Status == sessions.StatusWaiting || s.State == sessions.StateBlocked:
 		label := waitLabels[s.WaitingFor]
 		if label == "" {
 			label = "attend ta réponse"
 		}
 		return look{waiting, "●", yellow, label}
-	case s.Status == statusBusy || s.State == stateWorking:
+	case s.Status == sessions.StatusBusy || s.State == sessions.StateWorking:
 		return look{busy, spin, cyan, "travaille"}
-	case s.Status == statusClosed:
+	case s.Status == sessions.StatusClosed:
 		return look{closed, "◌", gray, "fermée"}
-	case s.Status == statusNew:
+	case s.Status == sessions.StatusNew:
 		return look{idle, "○", gray, "ouverte, rien demandé pour l'instant"}
-	case s.Status == statusUnknown:
+	case s.Status == sessions.StatusUnknown:
 		return look{idle, "○", gray, "ouverte (installe sqlite3 pour voir les détails)"}
-	case s.State == stateStopped:
+	case s.State == sessions.StateStopped:
 		return look{idle, "■", gray, "arrêtée"}
 	}
 	return look{idle, "✓", green, "a fini, prête pour la suite"}
 }
 
-func header(list []Session) []seg {
+func header(list []sessions.Session) []seg {
 	var n [5]int
 	for _, s := range list {
 		n[lookOf(s, "").kind]++
@@ -187,8 +152,8 @@ func header(list []Session) []seg {
 var agentColors = map[string]string{"claude": "38;5;173", "pi": "38;5;141", "opencode": "38;5;75"}
 
 // badge est l'étiquette de l'agent : pleine si la session est ouverte.
-func badge(s Session) seg {
-	if s.Status == statusClosed {
+func badge(s sessions.Session) seg {
+	if s.Status == sessions.StatusClosed {
 		return sg(" "+s.Agent+" ", agentColors[s.Agent])
 	}
 	return sg(" "+s.Agent+" ", agentColors[s.Agent], inverse)
@@ -265,7 +230,7 @@ func progressBar(done, total int) (full, empty string) {
 	return strings.Repeat("█", n), strings.Repeat("░", 8-n)
 }
 
-func leaf(s Session, l look, room int, compact, selected, tag bool) node {
+func leaf(s sessions.Session, l look, room int, compact, selected, tag bool) node {
 	a := s.Activity
 	label := l.label
 	if !a.Last.IsZero() && l.kind != busy {
@@ -278,14 +243,14 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 		head, used = append(head, b, sg(" ")), used+width(b.text)+1
 	}
 	// Un titre trop long est raccourci, pour garder l'état visible.
-	title := cut(s.title(), max(12, room-used-width(label)-4))
+	title := cut(s.Title(), max(12, room-used-width(label)-4))
 	name := sg(title, nameStyle(l))
 	if selected {
 		name = sg(" "+title+" ", bold, inverse)
 	}
 	lines := []string{fit(room, append(head, name, sg("  "+label, l.color))...)}
 	if compact {
-		return node{lines, []string{s.key()}, 0}
+		return node{lines, []string{s.Key()}, 0}
 	}
 	var promptStyle []string
 	doneColor := green
@@ -296,7 +261,7 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 		lines = append(lines, fit(room, sg("  « "+cut(a.Prompt, min(70, room-6))+" »", promptStyle...)))
 	}
 	var detail []seg
-	if done, total := a.progress(); total > 0 {
+	if done, total := a.Progress(); total > 0 {
 		full, empty := progressBar(done, total)
 		detail = append(detail, sg("  "), sg(full, doneColor), sg(empty, gray), sg(fmt.Sprintf(" %d/%d", done, total)))
 	}
@@ -308,7 +273,7 @@ func leaf(s Session, l look, room int, compact, selected, tag bool) node {
 	}
 	owners := make([]string, len(lines))
 	for i := range owners {
-		owners[i] = s.key()
+		owners[i] = s.Key()
 	}
 	return node{lines, owners, 0}
 }
@@ -319,8 +284,8 @@ type drawing struct {
 	left          int
 }
 
-func draw(list []Session, cols int, compact bool, spin, selected string, sort sorting) drawing {
-	groups, order := map[string][]Session{}, []string{}
+func draw(list []sessions.Session, cols int, compact bool, spin, selected string, sort sorting) drawing {
+	groups, order := map[string][]sessions.Session{}, []string{}
 	nameW := 0
 	for _, s := range list {
 		if groups[s.Project] == nil {
@@ -333,7 +298,7 @@ func draw(list []Session, cols int, compact bool, spin, selected string, sort so
 	tag := severalAgents(list)
 	root := " Agents "
 	if len(list) > 0 && !tag {
-		root = " " + agentName(list[0].Agent) + " "
+		root = " " + sessions.AgentName(list[0].Agent) + " "
 	}
 	room := max(16, cols-width(root)-nameW-13)
 	colors := projectColors(list)
@@ -343,7 +308,7 @@ func draw(list []Session, cols int, compact bool, spin, selected string, sort so
 	case byActivity:
 		latest := map[string]time.Time{}
 		for _, s := range list {
-			if t := s.activity(); t.After(latest[s.Project]) {
+			if t := s.LastActive(); t.After(latest[s.Project]) {
 				latest[s.Project] = t
 			}
 		}
@@ -355,7 +320,7 @@ func draw(list []Session, cols int, compact bool, spin, selected string, sort so
 		slices.SortStableFunc(g, sort.compare)
 		var leaves []node
 		for _, s := range g {
-			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.key() == selected, tag))
+			leaves = append(leaves, leaf(s, lookOf(s, spin), room, compact, selected != "" && s.Key() == selected, tag))
 		}
 		n := projectName(p)
 		label := paint(" "+n+strings.Repeat(" ", nameW-width(n)+1), bold, inverse, color)

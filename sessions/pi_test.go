@@ -1,4 +1,4 @@
-package main
+package sessions
 
 import (
 	"errors"
@@ -110,7 +110,7 @@ func TestPiMatchesProcesses(t *testing.T) {
 	})
 	got := map[string]Session{}
 	for _, s := range p.sessions() {
-		got[s.key()] = s
+		got[s.Key()] = s
 	}
 	if len(got) != 4 {
 		t.Fatalf("sessions = %v", got)
@@ -140,9 +140,9 @@ func TestRecentClosed(t *testing.T) {
 		p.keep = 24 * time.Hour
 		got := map[string]string{}
 		for _, s := range p.sessions() {
-			got[s.key()] = s.Status
+			got[s.Key()] = s.Status
 			if s.Activity.Prompt == "" {
-				t.Errorf("%s : détails absents", s.key())
+				t.Errorf("%s : détails absents", s.Key())
 			}
 		}
 		if want := map[string]string{"ouverte": "busy", "fermee": "closed", "autre": "closed"}; !reflect.DeepEqual(got, want) {
@@ -156,15 +156,6 @@ func TestRecentClosed(t *testing.T) {
 	}
 }
 
-func TestParseAge(t *testing.T) {
-	for in, want := range map[string]time.Duration{"30m": 30 * time.Minute, "12h": 12 * time.Hour, "7d": 168 * time.Hour, "7j": 168 * time.Hour,
-		"": 0, "d": 0, "7": 0, "0d": 0, "-2d": 0, "7dd": 0, "999999999d": 0, "demain": 0} {
-		if got, err := parseAge(in); got != want || (err == nil) != (want > 0) {
-			t.Errorf("parseAge(%q) = %v, %v", in, got, err)
-		}
-	}
-}
-
 func TestPiWithoutProcessList(t *testing.T) {
 	p := piDir(t, nil, errors.New("pas de /proc"), time.Now(), map[string]time.Duration{"a:recente": time.Minute, "a:ancienne": time.Hour})
 	if list := p.sessions(); len(list) != 1 || list[0].SessionID != "recente" {
@@ -175,31 +166,30 @@ func TestPiWithoutProcessList(t *testing.T) {
 func TestSources(t *testing.T) {
 	fakeClaude(t, `echo '[{"sessionId":"c1","name":"un","cwd":"/a","status":"idle"}]'`)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	src := newSources(0)
+	src := NewSources(0)
 	src.opencode.db = filepath.Join(t.TempDir(), "absente.db")
 	src.pi = piDir(t, []process{{1, "/a", time.Now().Add(-time.Hour), nil}}, nil, time.Now(), map[string]time.Duration{"a:p1": time.Minute})
-	s := src.load(false)
-	if s.err != nil || len(s.list) != 2 || s.list[0].Agent != "claude" || s.list[1].Agent != "pi" {
+	s := src.Load(false)
+	if s.Err != nil || len(s.Sessions) != 2 || s.Sessions[0].Agent != "claude" || s.Sessions[1].Agent != "pi" {
 		t.Fatalf("load = %+v", s)
 	}
-	text := plain(draw(s.list, 120, false, "*", "", byState).lines)
-	for _, want := range []string{" Agents ", " claude  un  a fini", " pi  session p1  travaille ?"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("%q absent de :\n%s", want, text)
-		}
+	// L'affichage de ces deux sessions est vérifié par TestDrawSources, dans main.
+	if c, p := s.Sessions[0], s.Sessions[1]; c.Name != "un" || c.Status != StatusIdle || c.Estimated ||
+		p.Name != "session p1" || p.Status != StatusBusy || !p.Estimated {
+		t.Errorf("load = %+v", s)
 	}
 	fakeClaude(t, "exit 1") // une panne de claude garde sa dernière liste
-	if s := src.load(false); s.err == nil || len(s.list) != 2 {
+	if s := src.Load(false); s.Err == nil || len(s.Sessions) != 2 {
 		t.Errorf("après une panne : %+v", s)
 	}
 	t.Setenv("PATH", t.TempDir()) // pi sans Claude Code
 	src.claude = nil
-	if s := src.load(false); s.err != nil || len(s.list) != 1 {
+	if s := src.Load(false); s.Err != nil || len(s.Sessions) != 1 {
 		t.Errorf("sans claude : %+v", s)
 	}
 	src.pi.dir = filepath.Join(t.TempDir(), "absent")
 	src.pi.processes = func(string) ([]process, error) { return nil, nil }
-	if s := src.load(false); !errors.Is(s.err, errNoClaude) || len(s.list) != 0 {
+	if s := src.Load(false); !errors.Is(s.Err, errNoClaude) || len(s.Sessions) != 0 {
 		t.Errorf("sans aucun agent : %+v", s)
 	}
 }

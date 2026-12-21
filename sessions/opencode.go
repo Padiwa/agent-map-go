@@ -1,4 +1,4 @@
-package main
+package sessions
 
 import (
 	"bytes"
@@ -57,14 +57,14 @@ func (o *opencodeSource) sessions() ([]Session, error) {
 	}
 	err := o.refresh()
 	if errors.Is(err, exec.ErrNotFound) {
-		list := openSessions("opencode", procs, procsErr, nil, 0, nil)
+		list := openSessions(AgentOpencode, procs, procsErr, nil, 0, nil)
 		for i := range list {
-			list[i].Name, list[i].Status = "session opencode", statusUnknown
+			list[i].Name, list[i].Status = "session opencode", StatusUnknown
 		}
 		return list, nil
 	}
 	shown := map[string]Session{} // sessions fermées encore affichées
-	list := openSessions("opencode", procs, procsErr, o.records, o.keep, func(r record, closed bool) Session {
+	list := openSessions(AgentOpencode, procs, procsErr, o.records, o.keep, func(r record, closed bool) Session {
 		cache, key := o.read, r.id
 		if closed {
 			cache, key = o.closed, r.id+" "+r.modified.String()
@@ -194,7 +194,7 @@ type opencodeRow struct {
 }
 
 func (o *opencodeSource) session(r record) (Session, error) {
-	s := Session{SessionID: r.id, Name: r.name, Agent: "opencode", Cwd: r.cwd, Estimated: true, StartedAt: r.started.UnixMilli()}
+	s := Session{SessionID: r.id, Name: r.name, Agent: AgentOpencode, Cwd: r.cwd, Estimated: true, StartedAt: r.started.UnixMilli()}
 	if !opencodeID.MatchString(r.id) { // l'identifiant est inséré dans la requête
 		return s, errors.New("identifiant de session opencode inattendu")
 	}
@@ -247,16 +247,16 @@ func (r opencodeRow) fill(s *Session) {
 
 	switch {
 	case r.Role == "user":
-		s.Status = statusBusy
+		s.Status = StatusBusy
 	case r.Role != "assistant" || strings.Contains(r.Error, "Aborted"):
-		s.Status = statusIdle
+		s.Status = StatusIdle
 	case r.Error != "":
-		s.State = stateFailed
+		s.State = StateFailed
 	case r.Completed == 0 && asking:
-		s.Status = statusWaiting
+		s.Status = StatusWaiting
 	case r.Completed == 0 || r.Finish == "tool-calls":
-		s.Status = statusBusy
+		s.Status = StatusBusy
 	default:
-		s.Status = statusIdle
+		s.Status = StatusIdle
 	}
 }

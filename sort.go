@@ -3,7 +3,8 @@ package main
 import (
 	"cmp"
 	"strings"
-	"time"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 // sorting est l'ordre de la carte.
@@ -17,16 +18,8 @@ const (
 
 var sortLabels = []string{"état", "nom de projet", "dernière activité"}
 
-// activity est la date du dernier échange, sinon celle du démarrage.
-func (s Session) activity() time.Time {
-	if s.Activity.Last.IsZero() && s.StartedAt > 0 {
-		return time.UnixMilli(s.StartedAt)
-	}
-	return s.Activity.Last
-}
-
 // compare range deux sessions d'un même projet ou d'une même liste.
-func (o sorting) compare(a, b Session) int {
+func (o sorting) compare(a, b sessions.Session) int {
 	if o != byActivity {
 		kind := lookOf(a, "").kind
 		if c := cmp.Compare(kind, lookOf(b, "").kind); c != 0 {
@@ -36,7 +29,7 @@ func (o sorting) compare(a, b Session) int {
 			return cmp.Compare(a.StartedAt, b.StartedAt)
 		}
 	}
-	return b.activity().Compare(a.activity())
+	return b.LastActive().Compare(a.LastActive())
 }
 
 func compareProjects(a, b string) int {

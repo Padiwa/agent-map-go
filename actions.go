@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Padiwa/agent-map-go/sessions"
 )
 
 // command est une action demandée par l'utilisateur sur un agent.
@@ -22,7 +24,7 @@ type command struct {
 }
 
 // background indique si Claude Code gère la session en arrière-plan.
-func (s Session) background() bool {
+func background(s sessions.Session) bool {
 	return s.Agent == "claude" && s.Kind == "background" && validID(s.ID)
 }
 
@@ -30,11 +32,11 @@ func (s Session) background() bool {
 func validID(id string) bool { return id != "" && !strings.HasPrefix(id, "-") }
 
 // openCommand donne la commande qui ouvre une session, ou la raison de ne pas le faire.
-func openCommand(s Session) (command, error) {
+func openCommand(s sessions.Session) (command, error) {
 	switch {
-	case s.background():
+	case background(s):
 		return command{name: "claude", args: []string{"attach", s.ID}, screen: true}, nil
-	case s.Status != statusClosed:
+	case s.Status != sessions.StatusClosed:
 		return command{}, errors.New("cette session est déjà ouverte dans un autre terminal")
 	case s.Agent == "claude" && validID(s.SessionID):
 		return command{name: "claude", args: []string{"--resume", s.SessionID}, dir: s.Cwd, screen: true}, nil
@@ -48,17 +50,17 @@ func openCommand(s Session) (command, error) {
 
 // maybeOpen repère un agent ouvert dans le même dossier mais dont on ignore la
 // session : c'est peut-être justement celle-ci, reprise sans nouveau message.
-func maybeOpen(s Session, list []Session) bool {
-	return s.Status == statusClosed && slices.ContainsFunc(list, func(o Session) bool {
-		return o.Agent == s.Agent && o.Cwd == s.Cwd && o.Status == statusNew
+func maybeOpen(s sessions.Session, list []sessions.Session) bool {
+	return s.Status == sessions.StatusClosed && slices.ContainsFunc(list, func(o sessions.Session) bool {
+		return o.Agent == s.Agent && o.Cwd == s.Cwd && o.Status == sessions.StatusNew
 	})
 }
 
-func stopCommand(s Session) (command, error) {
-	if !s.background() {
+func stopCommand(s sessions.Session) (command, error) {
+	if !background(s) {
 		return command{}, errors.New("seules les sessions Claude Code en arrière-plan peuvent être arrêtées d'ici")
 	}
-	return command{name: "claude", args: []string{"stop", s.ID}, done: "« " + s.title() + " » est arrêtée"}, nil
+	return command{name: "claude", args: []string{"stop", s.ID}, done: "« " + s.Title() + " » est arrêtée"}, nil
 }
 
 func startCommand(dir, prompt string) (command, error) {

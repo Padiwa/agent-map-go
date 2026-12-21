@@ -1,4 +1,4 @@
-package main
+package sessions
 
 import (
 	"bytes"
@@ -15,58 +15,80 @@ import (
 	"time"
 )
 
+// Valeurs de Session.Agent.
+const (
+	AgentClaude   = "claude"   // Claude Code
+	AgentPi       = "pi"       // pi
+	AgentOpencode = "opencode" // opencode
+)
+
 // Valeurs de Session.Status. Les trois premières viennent de Claude Code.
 const (
-	statusWaiting = "waiting"
-	statusBusy    = "busy"
-	statusIdle    = "idle"
-	statusClosed  = "closed"
-	statusNew     = "new"     // ouverte, rien d'enregistré
-	statusUnknown = "unknown" // ouverte, détails illisibles
+	StatusWaiting = "waiting" // attend une réponse ou une autorisation
+	StatusBusy    = "busy"    // travaille
+	StatusIdle    = "idle"    // a fini, prête pour la suite
+	StatusClosed  = "closed"  // fermée, retrouvée dans les historiques
+	StatusNew     = "new"     // ouverte, rien d'enregistré
+	StatusUnknown = "unknown" // ouverte, détails illisibles
 )
 
 // Valeurs de Session.State, données par Claude Code pour l'arrière-plan.
+// StateFailed sert aussi à pi et opencode quand le dernier échange a échoué.
 const (
-	stateFailed  = "failed"
-	stateBlocked = "blocked"
-	stateWorking = "working"
-	stateStopped = "stopped"
+	StateFailed  = "failed"  // en échec : l'emporte sur Status
+	StateBlocked = "blocked" // attend une réponse, comme StatusWaiting
+	StateWorking = "working" // travaille, comme StatusBusy
+	StateStopped = "stopped" // arrêtée
 )
 
 // Session est une session d'agent. Les champs JSON sont ceux de « claude agents --json ».
 type Session struct {
-	ID         string `json:"id"`
-	SessionID  string `json:"sessionId"`
-	Name       string `json:"name"`
-	Cwd        string `json:"cwd"`
-	State      string `json:"state"`
-	Status     string `json:"status"`
-	WaitingFor string `json:"waitingFor"`
-	StartedAt  int64  `json:"startedAt"`
-	Kind       string `json:"kind"`
-	PID        int    `json:"pid"`
+	ID         string `json:"id"`         // identifiant court donné par Claude Code ; forgé pour une session sans enregistrement
+	SessionID  string `json:"sessionId"`  // identifiant de la conversation, celui qui sert à la reprendre
+	Name       string `json:"name"`       // nom donné par l'agent, parfois vide : voir Title
+	Cwd        string `json:"cwd"`        // dossier de la session
+	State      string `json:"state"`      // une des constantes State…, ou vide
+	Status     string `json:"status"`     // une des constantes Status… ; sa fiabilité est donnée par Estimated
+	WaitingFor string `json:"waitingFor"` // ce que Claude Code attend (« permission prompt »…)
+	StartedAt  int64  `json:"startedAt"`  // démarrage, en millisecondes depuis 1970 ; 0 si inconnu
+	Kind       string `json:"kind"`       // « interactive » ou « background », pour Claude Code
+	PID        int    `json:"pid"`        // processus de l'agent ; 0 si inconnu
 
-	Agent     string   `json:"-"` // « claude », « pi » ou « opencode »
-	Estimated bool     `json:"-"` // état déduit des fichiers, pas fourni par l'agent
-	Project   string   `json:"-"`
-	Activity  Activity `json:"-"`
+	Agent string `json:"-"` // AgentClaude, AgentPi ou AgentOpencode
+	// Estimated indique que Status et State sont déduits des fichiers de
+	// l'agent, pas fournis par lui : c'est le cas des sessions ouvertes de pi
+	// et d'opencode, dont l'état peut donc être faux (l'affichage le fait
+	// suivre d'un « ? »). Il est faux pour Claude Code, qui annonce son état,
+	// et pour les sessions fermées ou sans enregistrement.
+	Estimated bool     `json:"-"`
+	Project   string   `json:"-"` // dépôt git qui contient Cwd, sinon Cwd
+	Activity  Activity `json:"-"` // ce que l'historique de la session a permis de lire
 }
 
-// key identifie une session d'un chargement à l'autre.
-func (s Session) key() string {
+// Key identifie une session d'un chargement à l'autre.
+func (s Session) Key() string {
 	if s.SessionID != "" {
 		return s.SessionID
 	}
 	return s.ID
 }
 
-func (s Session) title() string {
+// Title donne un nom à afficher : le nom de la session, sinon un identifiant.
+func (s Session) Title() string {
 	for _, t := range []string{clean(s.Name), s.ID, cut(s.SessionID, 9)} {
 		if t != "" {
 			return t
 		}
 	}
 	return "sans nom"
+}
+
+// LastActive est la date du dernier échange, sinon celle du démarrage.
+func (s Session) LastActive() time.Time {
+	if s.Activity.Last.IsZero() && s.StartedAt > 0 {
+		return time.UnixMilli(s.StartedAt)
+	}
+	return s.Activity.Last
 }
 
 // errNoClaude n'est montrée que si aucun autre agent n'est installé.
@@ -118,22 +140,25 @@ func projectOf(cwd string) string {
 // Activity résume l'historique d'une session. Ce format n'est pas documenté :
 // si un champ change, le détail disparaît mais la carte reste.
 type Activity struct {
-	Prompt, Reply, Tool string
-	Title, Branch       string
-	Model, Effort, Mode string
-	Version             string
-	Context             int // tokens du dernier échange
-	Tasks               []Task
-	Tools               []string // les derniers outils, du plus ancien au plus récent
-	Last                time.Time
+	Prompt, Reply, Tool string    // dernière demande, dernière réponse, outil en cours (vide s'il n'y en a pas)
+	Title, Branch       string    // titre de la conversation, branche git
+	Model, Effort, Mode string    // modèle, niveau de réflexion, mode de permission ou agent
+	Version             string    // version de l'agent
+	Context             int       // tokens du dernier échange
+	Tasks               []Task    // liste de tâches tenue par l'agent
+	Tools               []string  // les derniers outils, du plus ancien au plus récent
+	Last                time.Time // dernier échange ; zéro s'il est inconnu
 }
 
+// Task est une tâche de la liste d'un agent. Status vaut « pending »,
+// « in_progress » ou « completed ».
 type Task struct {
 	ID, Name, Status string
 	use              string // appel d'outil qui a créé la tâche
 }
 
-func (a Activity) progress() (done, total int) {
+// Progress compte les tâches terminées et le nombre total de tâches.
+func (a Activity) Progress() (done, total int) {
 	for _, t := range a.Tasks {
 		if t.Status == "completed" {
 			done++
@@ -154,8 +179,8 @@ type history struct {
 	cwd string // dossier de départ, où la session peut être reprise
 }
 
-// Reader garde la position de lecture pour ne relire que ce qui est nouveau.
-type Reader struct{ logs map[string]*history }
+// reader garde la position de lecture pour ne relire que ce qui est nouveau.
+type reader struct{ logs map[string]*history }
 
 func configDir() string {
 	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
@@ -183,7 +208,7 @@ func (a Activity) snapshot() Activity {
 	return a
 }
 
-func (r *Reader) Read(id string) Activity {
+func (r *reader) Read(id string) Activity {
 	if id == "" {
 		return Activity{}
 	}
@@ -204,7 +229,7 @@ func (r *Reader) Read(id string) Activity {
 
 // closed liste les sessions modifiées depuis moins de keep que Claude Code
 // n'annonce plus : il ne donne que celles qui sont ouvertes.
-func (r *Reader) closed(announced []Session, keep time.Duration) (list []Session) {
+func (r *reader) closed(announced []Session, keep time.Duration) (list []Session) {
 	if keep == 0 {
 		return nil
 	}
@@ -220,7 +245,7 @@ func (r *Reader) closed(announced []Session, keep time.Duration) (list []Session
 		if a.Prompt == "" { // ouverte puis fermée sans rien demander
 			continue
 		}
-		list = append(list, Session{SessionID: id, Name: a.Title, Agent: "claude", Cwd: r.logs[id].cwd, Status: statusClosed, Activity: a})
+		list = append(list, Session{SessionID: id, Name: a.Title, Agent: AgentClaude, Cwd: r.logs[id].cwd, Status: StatusClosed, Activity: a})
 	}
 	return list
 }
@@ -367,7 +392,7 @@ func (h *history) tool(name string, in map[string]any) {
 			h.Tasks = append(h.Tasks, Task{Name: clean(name), Status: status})
 		}
 	case "TaskCreate":
-		if done, total := h.progress(); done == total { // liste finie : on repart de zéro
+		if done, total := h.Progress(); done == total { // liste finie : on repart de zéro
 			h.Tasks = nil
 		}
 		h.seq++ // provisoire, corrigé par numberTask

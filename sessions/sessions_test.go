@@ -1,4 +1,4 @@
-package main
+package sessions
 
 import (
 	"os"
@@ -82,7 +82,7 @@ func TestToolLabel(t *testing.T) {
 
 func checkTasks(t *testing.T, h *history, done, total int) {
 	t.Helper()
-	if d, n := h.progress(); d != done || n != total {
+	if d, n := h.Progress(); d != done || n != total {
 		t.Errorf("tâches = %d/%d, attendu %d/%d", d, n, done, total)
 	}
 }
@@ -123,7 +123,7 @@ func TestTasks(t *testing.T) {
 func TestReaderIncremental(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
-	r := &Reader{logs: map[string]*history{}}
+	r := &reader{logs: map[string]*history{}}
 	if got := r.Read("s1"); !reflect.DeepEqual(got, Activity{}) {
 		t.Errorf("sans historique : %+v", got)
 	}
@@ -278,7 +278,7 @@ func TestClosedSessions(t *testing.T) {
 	write(id("3"), talk, 48*time.Hour)                   // trop ancienne
 	write(id("4"), `{"type":"user","cwd":"/a"}`+"\n", 0) // rien demandé
 	write("agent-1", talk, 0)                            // sous-agent
-	r := &Reader{logs: map[string]*history{}}
+	r := &reader{logs: map[string]*history{}}
 	open := []Session{{SessionID: id("2")}}
 	got := r.closed(open, 24*time.Hour)
 	if len(got) != 1 || got[0].SessionID != id("1") {

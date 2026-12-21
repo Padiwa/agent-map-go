@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Padiwa/agent-map-go/sessions"
 	"golang.org/x/term"
 )
 
@@ -34,14 +35,14 @@ func main() {
 		return
 	}
 	enableANSI()
-	src := newSources(keep)
+	src := sessions.NewSources(keep)
 	out := int(os.Stdout.Fd())
 
 	if *once || !term.IsTerminal(out) {
-		s := src.load(*all)
-		if s.err != nil {
-			fmt.Fprintln(os.Stderr, s.err)
-			if len(s.list) == 0 {
+		s := src.Load(*all)
+		if s.Err != nil {
+			fmt.Fprintln(os.Stderr, s.Err)
+			if len(s.Sessions) == 0 {
 				os.Exit(1)
 			}
 		}
@@ -50,10 +51,10 @@ func main() {
 			cols = 100
 		}
 		lines := []string{none}
-		if len(s.list) > 0 {
-			lines = draw(s.list, cols, false, "▶", "", byState).lines
+		if len(s.Sessions) > 0 {
+			lines = draw(s.Sessions, cols, false, "▶", "", byState).lines
 		}
-		fmt.Println(fit(cols, header(s.list)...) + "\n\n" + strings.Join(lines, "\n"))
+		fmt.Println(fit(cols, header(s.Sessions)...) + "\n\n" + strings.Join(lines, "\n"))
 		return
 	}
 	live(src, *all, out)
